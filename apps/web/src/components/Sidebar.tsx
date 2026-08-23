@@ -103,7 +103,7 @@ export function Sidebar({
       {/* Logo — acts as collapse/expand toggle */}
       <div
         className={[
-          'h-[4.25rem] box-border border-b border-charcoal/10 dark:border-white/[0.07] shrink-0 flex items-center',
+          'h-14 box-border border-b border-charcoal/10 dark:border-white/[0.07] shrink-0 flex items-center',
           collapsed ? 'justify-center px-2' : 'justify-start px-5',
         ].join(' ')}
       >

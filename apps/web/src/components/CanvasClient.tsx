@@ -11,13 +11,12 @@ import {
   TLShapeId,
   TLRichText,
   TLGeoShapeGeoStyle,
+  NoteShapeUtil,
   getArrowBindings,
   renderPlaintextFromRichText,
   toRichText,
 } from 'tldraw'
 import 'tldraw/tldraw.css'
-import Link from 'next/link'
-import { LuArrowLeft } from 'react-icons/lu'
 import { createClient } from '@/lib/supabase/client'
 import {
   upsertCanvasNode,
@@ -27,6 +26,16 @@ import {
   deleteEdgesForNode,
 } from '@ki/services'
 import type { CanvasNode, CanvasEdge, CanvasNodeInsert, CanvasEdgeInsert } from '@ki/types'
+
+// tldraw notes default to resizeMode: 'none' — no drag-resize at all, only
+// auto-grow height from typed text. 'scale' turns on real resize handles;
+// it's uniform/locked-aspect (tldraw doesn't support independent width vs.
+// height on notes), but it's the real fix available without a custom shape.
+class ResizableNoteShapeUtil extends NoteShapeUtil {
+  override options = { resizeMode: 'scale' as const }
+}
+
+const SHAPE_UTILS = [ResizableNoteShapeUtil]
 
 // ─── Type mapping helpers ──────────────────────────────────────────────────────
 
@@ -74,7 +83,10 @@ function shapeToNodeInsert(
     position_y: shape.y,
     width: typeof props.w === 'number' ? props.w : null,
     height: typeof props.h === 'number' ? props.h : null,
-    style: null,
+    style: {
+      ...(typeof props.color === 'string' ? { color: props.color } : {}),
+      ...(typeof props.labelColor === 'string' ? { labelColor: props.labelColor } : {}),
+    },
     created_by: 'user',
     status: 'accepted',
   }
@@ -90,6 +102,7 @@ function arrowToEdgeInsert(
   if (!bindings.start?.toId || !bindings.end?.toId) return null
 
   const meta = (shape.meta ?? {}) as Record<string, unknown>
+  const props = shape.props as unknown as Record<string, unknown>
 
   return {
     project_id: projectId,
@@ -98,13 +111,21 @@ function arrowToEdgeInsert(
     source_id: bindings.start.toId,
     target_id: bindings.end.toId,
     label: (meta.ki_label as string | null) ?? null,
-    style: null,
+    style: typeof props.color === 'string' ? { color: props.color } : null,
     created_by: 'user',
     status: 'accepted',
   }
 }
 
 // ─── DB → tldraw hydration ────────────────────────────────────────────────────
+
+function styleColorProps(style: Record<string, unknown> | null): Record<string, unknown> {
+  if (!style) return {}
+  const props: Record<string, unknown> = {}
+  if (typeof style.color === 'string') props.color = style.color
+  if (typeof style.labelColor === 'string') props.labelColor = style.labelColor
+  return props
+}
 
 function hydrateCanvas(
   editor: Editor,
@@ -119,6 +140,7 @@ function hydrateCanvas(
       .map((node) => {
         const id = node.node_id as TLShapeId
         const richText = toRichText(node.body ?? '')
+        const colorProps = styleColorProps(node.style)
 
         switch (node.type) {
           case 'box':
@@ -139,6 +161,7 @@ function hydrateCanvas(
                 w: node.width ?? 200,
                 h: node.height ?? 120,
                 richText: richText as TLRichText,
+                ...colorProps,
               },
               meta: {
                 ki_title: node.title,
@@ -153,7 +176,7 @@ function hydrateCanvas(
               type: 'text' as const,
               x: node.position_x,
               y: node.position_y,
-              props: { richText: richText as TLRichText },
+              props: { richText: richText as TLRichText, ...colorProps },
               meta: {
                 ki_title: node.title,
                 ki_url: node.url,
@@ -166,7 +189,7 @@ function hydrateCanvas(
               type: 'note' as const,
               x: node.position_x,
               y: node.position_y,
-              props: { richText: richText as TLRichText },
+              props: { richText: richText as TLRichText, ...colorProps },
               meta: {
                 ki_title: node.title,
                 ki_url: node.url,
@@ -180,7 +203,7 @@ function hydrateCanvas(
               type: 'geo' as const,
               x: node.position_x,
               y: node.position_y,
-              props: { geo: 'rectangle' as TLGeoShapeGeoStyle, w: node.width ?? 200, h: node.height ?? 120, richText: richText as TLRichText },
+              props: { geo: 'rectangle' as TLGeoShapeGeoStyle, w: node.width ?? 200, h: node.height ?? 120, richText: richText as TLRichText, ...colorProps },
               meta: {},
             }
         }
@@ -202,7 +225,7 @@ function hydrateCanvas(
         type: 'arrow',
         x: 0,
         y: 0,
-        props: { start: { x: 0, y: 0 }, end: { x: 100, y: 0 } },
+        props: { start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, ...styleColorProps(edge.style) },
         meta: { ki_label: edge.label },
       })
 
@@ -240,7 +263,6 @@ function hydrateCanvas(
 interface Props {
   projectId: string
   userId: string
-  projectName: string
   initialNodes: CanvasNode[]
   initialEdges: CanvasEdge[]
 }
@@ -248,7 +270,6 @@ interface Props {
 export function CanvasClient({
   projectId,
   userId,
-  projectName,
   initialNodes,
   initialEdges,
 }: Props) {
@@ -336,21 +357,11 @@ export function CanvasClient({
   )
 
   return (
-    <div className="relative h-full w-full overflow-hidden">
-      {/* Floating back button */}
-      <div className="absolute top-4 left-4 z-[300] flex items-center gap-2">
-        <Link
-          href={`/pursuits/${projectId}`}
-          className="flex items-center gap-1.5 rounded-full border border-charcoal/15 bg-cream/90 dark:bg-charcoal/90 dark:border-cream/15 backdrop-blur-sm px-3 py-1.5 text-sm font-sans text-charcoal dark:text-cream hover:bg-cream dark:hover:bg-charcoal transition-colors"
-        >
-          <LuArrowLeft className="size-3.5" />
-          <span>{projectName}</span>
-        </Link>
-      </div>
-
+    <div className="ki-canvas relative h-full w-full overflow-hidden">
       <Tldraw
         onMount={handleMount}
         components={{ PageMenu: null }}
+        shapeUtils={SHAPE_UTILS}
       />
     </div>
   )

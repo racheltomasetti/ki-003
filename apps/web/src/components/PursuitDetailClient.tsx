@@ -4,10 +4,12 @@ import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels'
 import { IoMdSettings } from 'react-icons/io'
-import { LuArrowLeft, LuNetwork } from 'react-icons/lu'
+import { IoChatbox } from 'react-icons/io5'
+import { LuArrowLeft, LuLibrary } from 'react-icons/lu'
 import { createClient } from '@/lib/supabase/client'
 import { addPursuitMessage, clearPursuitConversation, saveArtifactCapture } from '@ki/services'
-import type { Pursuit, CaptureWithEnrichment, PursuitConversation } from '@ki/types'
+import { CanvasClient } from '@/components/CanvasClient'
+import type { Pursuit, CaptureWithEnrichment, PursuitConversation, CanvasNode, CanvasEdge } from '@ki/types'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -346,16 +348,17 @@ function CorpusPanel({
   captures,
   selectedId,
   highlightQuote,
+  search,
   onSelect,
   onBack,
 }: {
   captures: CaptureWithEnrichment[]
   selectedId: string | null
   highlightQuote: string | null
+  search: string
   onSelect: (id: string, quote?: string) => void
   onBack: () => void
 }) {
-  const [search, setSearch] = useState('')
   const selected = captures.find(c => c.id === selectedId) ?? null
   const bodyScrollRef = useRef<HTMLDivElement>(null)
 
@@ -388,19 +391,24 @@ function CorpusPanel({
 
     return (
       <div className="flex flex-col h-full bg-cream dark:bg-[#161514]">
-        <div className="h-14 px-4 flex items-center gap-2 border-b border-charcoal/8 dark:border-white/7 shrink-0">
+        <div className="relative z-10 flex items-center gap-2 h-12 px-3 shrink-0 bg-cream dark:bg-[#161514] shadow-[0_1px_4px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.28)]">
           <button
             onClick={onBack}
             aria-label="Back to corpus"
-            className="size-8 -ml-1.5 flex items-center justify-center rounded-[7px] text-charcoal/45 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#f0ede8] hover:bg-charcoal/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="size-8 flex items-center justify-center rounded-[8px] text-charcoal/45 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#f0ede8] hover:bg-charcoal/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
           >
             <LuArrowLeft className="size-4" aria-hidden />
           </button>
-          <span className="text-charcoal/15 dark:text-[#3a3835]">·</span>
-          <span className="font-sans text-[10px] text-charcoal/40 dark:text-[#5c5a57]">
-            {relativeTime(selected.captured_at)}
+          <span className="ml-auto font-sans text-[11px] text-charcoal/40 dark:text-[#5c5a57] truncate text-right">
+            {new Date(selected.captured_at).toLocaleString('en-US', {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}
           </span>
-          {selected.is_starred && <span className="text-[10px] text-ray">★</span>}
         </div>
 
         <div ref={bodyScrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
@@ -454,15 +462,6 @@ function CorpusPanel({
 
   return (
     <div className="flex flex-col h-full bg-cream dark:bg-[#161514]">
-      <div className="h-14 px-3 flex items-center border-b border-charcoal/8 dark:border-white/7 shrink-0">
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="search…"
-          className="w-full bg-charcoal/5 dark:bg-white/5 rounded-lg px-3 py-1.5 font-sans text-xs text-charcoal dark:text-[#f0ede8] placeholder:text-charcoal/30 dark:placeholder:text-[#5c5a57] outline-none border border-transparent focus:border-charcoal/15 dark:focus:border-white/10 transition-colors"
-        />
-      </div>
-
       <div className="flex-1 overflow-y-auto py-2 px-2">
         {filtered.length === 0 ? (
           <p className="font-sans text-xs text-charcoal/35 dark:text-[#5c5a57] text-center py-10 px-4 leading-relaxed">
@@ -510,7 +509,6 @@ function ChatPanel({
   onSendMessage,
   onSaveMessage,
   onCitationClick,
-  onClearMessages,
 }: {
   captures: CaptureWithEnrichment[]
   captureCount: number
@@ -522,7 +520,6 @@ function ChatPanel({
   onSendMessage: (content: string) => void
   onSaveMessage: (messageId: string, content: string) => void
   onCitationClick: (captureId: string, quote?: string) => void
-  onClearMessages: () => void
 }) {
   const [input, setInput] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -562,20 +559,6 @@ function ChatPanel({
 
   return (
     <div className="flex flex-col h-full bg-cream dark:bg-[#0f0e0e]">
-      {/* Header */}
-      <div className="h-14 px-4 flex items-center justify-between border-b border-charcoal/8 dark:border-white/7 shrink-0">
-        <span className="font-sans text-[10px] font-semibold text-charcoal/45 dark:text-[#5c5a57] uppercase tracking-widest">
-          Distill
-        </span>
-        <button
-          onClick={onClearMessages}
-          disabled={isThinking || messages.length === 0}
-          className="font-sans text-[11px] text-charcoal/35 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors px-2 py-1 rounded-[7px] border border-charcoal/10 dark:border-white/[0.07] hover:border-charcoal/20 dark:hover:border-white/[0.13] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-        >
-          clear
-        </button>
-      </div>
-
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
         {messages.length === 0 && !isThinking ? (
@@ -738,6 +721,9 @@ interface Props {
   pursuit: Pursuit
   captures: CaptureWithEnrichment[]
   messages: PursuitConversation[]
+  userId: string
+  initialNodes: CanvasNode[]
+  initialEdges: CanvasEdge[]
 }
 
 const MODE_COLORS: Record<string, string> = {
@@ -754,7 +740,7 @@ const MODE_LABELS: Record<string, string> = {
   figuring_out: 'figuring out',
 }
 
-export function PursuitDetailClient({ pursuit, captures, messages: initialMessages }: Props) {
+export function PursuitDetailClient({ pursuit, captures, messages: initialMessages, userId, initialNodes, initialEdges }: Props) {
   const supabase = createClient()
 
   const [messages, setMessages] = useState<PursuitConversation[]>(initialMessages)
@@ -763,10 +749,13 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
   const [highlightQuote, setHighlightQuote] = useState<string | null>(null)
   const [isThinking, setIsThinking] = useState(false)
   const [savingMessageId, setSavingMessageId] = useState<string | null>(null)
+  const [sidePanelTab, setSidePanelTab] = useState<'chat' | 'captures'>('chat')
+  const [captureSearch, setCaptureSearch] = useState('')
 
   const handleSelectCapture = (id: string, quote?: string) => {
     setSelectedCaptureId(id)
     setHighlightQuote(quote ?? null)
+    setSidePanelTab('captures')
   }
 
   const handleBack = () => {
@@ -885,7 +874,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
     <div className="flex flex-col h-full overflow-hidden">
 
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-[10px] border-b border-charcoal/8 dark:border-white/7 shrink-0 bg-cream dark:bg-[#161514]">
+      <div className="flex items-center justify-between h-14 box-border px-5 border-b border-charcoal/8 dark:border-white/7 shrink-0 bg-cream dark:bg-[#161514]">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
           <span className="font-serif text-[15px] font-medium text-charcoal dark:text-[#f0ede8] truncate">{pursuit.name}</span>
@@ -900,13 +889,6 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <Link
-            href={`/pursuits/${pursuit.id}/canvas`}
-            className="flex items-center justify-center shrink-0 p-1 -m-1 text-charcoal/40 dark:text-[#9e9b96] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors"
-            aria-label="Canvas"
-          >
-            <LuNetwork className="size-[18px]" aria-hidden />
-          </Link>
-          <Link
             href={`/pursuits/${pursuit.id}/settings`}
             className="flex items-center justify-center shrink-0 p-1 -m-1 text-charcoal/40 dark:text-[#9e9b96] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors"
             aria-label="Pursuit settings"
@@ -916,39 +898,92 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
         </div>
       </div>
 
-      {/* Resizable panels */}
+      {/* Resizable panels — canvas as the base interface, chat/captures docked alongside */}
       <div className="flex-1 min-h-0">
         <PanelGroup
           direction="horizontal"
-          autoSaveId={`pursuit-workspace-v2-${pursuit.id}`}
+          autoSaveId={`pursuit-workspace-v3-${pursuit.id}`}
           className="h-full"
         >
-          <Panel defaultSize={28} minSize={20} maxSize={42} className="overflow-hidden">
-            <CorpusPanel
-              captures={captures}
-              selectedId={selectedCaptureId}
-              highlightQuote={highlightQuote}
-              onSelect={handleSelectCapture}
-              onBack={handleBack}
+          <Panel defaultSize={65} minSize={40} className="overflow-hidden">
+            <CanvasClient
+              projectId={pursuit.id}
+              userId={userId}
+              initialNodes={initialNodes}
+              initialEdges={initialEdges}
             />
           </Panel>
 
           <PanelResizeHandle className="w-1.5 flex-shrink-0 bg-charcoal/8 dark:bg-white/7 hover:bg-accent/30 data-[resize-handle-active]:bg-accent/50 transition-colors cursor-col-resize" />
 
-          <Panel defaultSize={72} minSize={55} className="overflow-hidden">
-            <ChatPanel
-              captures={captures}
-              captureCount={captures.length}
-              corpusTitles={captures.map(c => c.title).filter((t): t is string => Boolean(t?.trim()))}
-              messages={messages}
-              messageCitations={messageCitations}
-              isThinking={isThinking}
-              savingMessageId={savingMessageId}
-              onSendMessage={handleSendMessage}
-              onSaveMessage={handleSaveMessage}
-              onCitationClick={handleSelectCapture}
-              onClearMessages={handleClearMessages}
-            />
+          <Panel defaultSize={35} minSize={26} maxSize={48} className="overflow-hidden">
+            <div className="flex flex-col h-full">
+              {!(sidePanelTab === 'captures' && selectedCaptureId) && (
+              <div className="relative z-10 flex items-center gap-1 h-12 px-3 shrink-0 bg-cream dark:bg-[#0f0e0e] shadow-[0_1px_4px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.28)]">
+                {([
+                  { tab: 'chat' as const, label: 'Chat', Icon: IoChatbox },
+                  { tab: 'captures' as const, label: 'Captures', Icon: LuLibrary },
+                ]).map(({ tab, label, Icon }) => (
+                  <button
+                    key={tab}
+                    onClick={() => setSidePanelTab(tab)}
+                    aria-label={label}
+                    title={label}
+                    className={[
+                      'size-8 flex items-center justify-center rounded-[8px] transition-colors cursor-pointer',
+                      sidePanelTab === tab
+                        ? 'bg-charcoal/[0.06] dark:bg-white/[0.08] text-charcoal dark:text-[#f0ede8]'
+                        : 'text-charcoal/40 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#9e9b96]',
+                    ].join(' ')}
+                  >
+                    <Icon className="block size-[1.125rem]" aria-hidden />
+                  </button>
+                ))}
+                {sidePanelTab === 'chat' && (
+                  <button
+                    onClick={handleClearMessages}
+                    disabled={isThinking || messages.length === 0}
+                    className="ml-auto font-sans text-[11px] text-charcoal/35 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors px-2 py-1 rounded-[7px] border border-charcoal/10 dark:border-white/[0.07] hover:border-charcoal/20 dark:hover:border-white/[0.13] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    clear
+                  </button>
+                )}
+                {sidePanelTab === 'captures' && (
+                  <input
+                    value={captureSearch}
+                    onChange={e => setCaptureSearch(e.target.value)}
+                    placeholder="search…"
+                    className="ml-1 flex-1 min-w-0 bg-charcoal/5 dark:bg-white/5 rounded-lg px-3 py-1.5 font-sans text-xs text-charcoal dark:text-[#f0ede8] placeholder:text-charcoal/30 dark:placeholder:text-[#5c5a57] outline-none border border-transparent focus:border-charcoal/15 dark:focus:border-white/10 transition-colors"
+                  />
+                )}
+              </div>
+              )}
+              <div className="flex-1 min-h-0">
+                {sidePanelTab === 'captures' ? (
+                  <CorpusPanel
+                    captures={captures}
+                    selectedId={selectedCaptureId}
+                    highlightQuote={highlightQuote}
+                    search={captureSearch}
+                    onSelect={handleSelectCapture}
+                    onBack={handleBack}
+                  />
+                ) : (
+                  <ChatPanel
+                    captures={captures}
+                    captureCount={captures.length}
+                    corpusTitles={captures.map(c => c.title).filter((t): t is string => Boolean(t?.trim()))}
+                    messages={messages}
+                    messageCitations={messageCitations}
+                    isThinking={isThinking}
+                    savingMessageId={savingMessageId}
+                    onSendMessage={handleSendMessage}
+                    onSaveMessage={handleSaveMessage}
+                    onCitationClick={handleSelectCapture}
+                  />
+                )}
+              </div>
+            </div>
           </Panel>
         </PanelGroup>
       </div>
