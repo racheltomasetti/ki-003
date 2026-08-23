@@ -7,6 +7,7 @@ import { FaPencil } from 'react-icons/fa6'
 import { IoAttach } from 'react-icons/io5'
 import { QuickCapture } from '@/components/QuickCapture'
 import { PeriodWidget } from '@/components/PeriodWidget'
+import { FlowWidget } from '@/components/FlowWidget'
 import type { Pursuit, CaptureWithEnrichment } from '@ki/types'
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
@@ -184,8 +185,11 @@ export default async function HomePage() {
           <StatCard label="Distilled thoughts" value={counts.distilled} />
         </div>
 
-        {/* Period */}
-        {profile && <PeriodWidget profile={profile} />}
+        {/* Flow + Period */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <FlowWidget userId={user.id} />
+          {profile && <PeriodWidget profile={profile} />}
+        </div>
 
         {/* Widget row */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:items-stretch">
@@ -200,28 +204,15 @@ export default async function HomePage() {
               </div>
             </div>
             <div className="space-y-2">
-              {[0, 1, 2].map(i => {
-                const p = pursuitList[i]
-                if (p) return <PursuitCard key={p.id} pursuit={p} />
-                return (
-                  <div
-                    key={i}
-                    className="rounded-[12px] border border-dashed border-charcoal/10 dark:border-white/[0.06] px-[18px] py-[14px] flex items-center justify-center min-h-[58px]"
-                  >
-                    {i === 0 ? (
-                      <Link href="/pursuits/new" className="text-[12px] text-accent hover:text-[#b83333] transition-colors">
-                        + start your first pursuit
-                      </Link>
-                    ) : pursuitList.length === 0 ? (
-                      <span className="text-[11px] text-charcoal/20 dark:text-[#5c5a57]">slot {i + 1}</span>
-                    ) : (
-                      <Link href="/pursuits/new" className="text-[11px] text-charcoal/25 dark:text-[#5c5a57] hover:text-accent transition-colors">
-                        + add pursuit
-                      </Link>
-                    )}
-                  </div>
-                )
-              })}
+              {pursuitList.map(p => <PursuitCard key={p.id} pursuit={p} />)}
+              <div className="rounded-[12px] border border-dashed border-charcoal/10 dark:border-white/[0.06] px-[18px] py-[14px] flex items-center justify-center min-h-[58px]">
+                <Link
+                  href="/pursuits/new"
+                  className={pursuitList.length === 0 ? 'text-[12px] text-accent hover:text-[#b83333] transition-colors' : 'text-[11px] text-charcoal/25 dark:text-[#5c5a57] hover:text-accent transition-colors'}
+                >
+                  {pursuitList.length === 0 ? '+ start your first pursuit' : '+ add pursuit'}
+                </Link>
+              </div>
             </div>
           </div>
         </div>

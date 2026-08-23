@@ -7,10 +7,11 @@ import { createClient } from '@/lib/supabase/client'
 import { updatePursuit, archivePursuit, deletePursuit } from '@ki/services'
 import type { Pursuit, PursuitMode } from '@ki/types'
 
-type Tab = 'details' | 'appearance' | 'management'
+type Tab = 'details' | 'blueprint' | 'appearance' | 'management'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'details',      label: 'Details' },
+  { key: 'blueprint',    label: 'Blueprint' },
   { key: 'appearance',   label: 'Appearance' },
   { key: 'management',   label: 'Management' },
 ]
@@ -34,13 +35,12 @@ const MODE_OPTIONS: { value: PursuitMode; label: string }[] = [
 function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
   const supabase = createClient()
 
-  type DraftKey = 'name' | 'description' | 'core_question'
+  type DraftKey = 'name' | 'description'
   type Draft = Record<DraftKey, string> & { pursuit_mode: PursuitMode | '' }
 
   const initialRef = useRef<Draft>({
     name: pursuit.name,
     description: pursuit.description ?? '',
-    core_question: pursuit.core_question ?? '',
     pursuit_mode: pursuit.pursuit_mode ?? '',
   })
 
@@ -56,25 +56,13 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
     setSaving(true)
     setSaveError(null)
     try {
-      const newCoreQuestion = draft.core_question.trim()
-      const coreQuestionChanged = newCoreQuestion !== initialRef.current.core_question
-
       await updatePursuit(supabase, pursuit.id, {
         name: draft.name.trim(),
         description: draft.description.trim() || null,
-        core_question: newCoreQuestion || null,
         pursuit_mode: draft.pursuit_mode || null,
       })
 
-      // Core question changed — the resonance embedding is now stale.
-      // Fire-and-forget: regenerates it and re-sweeps the corpus.
-      if (coreQuestionChanged && newCoreQuestion) {
-        void supabase.functions.invoke('match-corpus-to-pursuit', {
-          body: { pursuit_id: pursuit.id },
-        })
-      }
-
-      initialRef.current = { ...draft, name: draft.name.trim(), description: draft.description.trim(), core_question: newCoreQuestion }
+      initialRef.current = { ...draft, name: draft.name.trim(), description: draft.description.trim() }
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     } catch {
@@ -87,7 +75,6 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
   const FIELDS: { key: DraftKey; label: string; type: 'input' | 'textarea' }[] = [
     { key: 'name',         label: 'Name',          type: 'input' },
     { key: 'description',  label: 'Description',   type: 'textarea' },
-    { key: 'core_question', label: 'Core Question', type: 'textarea' },
   ]
 
   const inputClass = 'w-full bg-charcoal/[0.03] dark:bg-[#161514] border border-charcoal/10 dark:border-white/[0.08] rounded-[10px] px-4 py-[9px] font-serif text-[14px] text-charcoal dark:text-[#f0ede8] placeholder:text-charcoal/25 dark:placeholder:text-[#5c5a57] outline-none focus:border-charcoal/20 dark:focus:border-white/[0.15] transition-colors'
@@ -159,6 +146,125 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
           className={[
             'px-5 py-[9px] rounded-[10px] font-sans text-[13px] font-semibold transition-all',
             dirty && draft.name.trim() && !saving
+              ? 'bg-accent text-on-accent hover:bg-accent/90'
+              : 'bg-charcoal/8 dark:bg-white/5 text-charcoal/25 dark:text-[#5c5a57] cursor-not-allowed',
+          ].join(' ')}
+        >
+          {saving ? 'saving…' : 'save changes'}
+        </button>
+        {saved && <span className="font-sans text-[12px] text-sage">saved</span>}
+        {saveError && <span className="font-sans text-[12px] text-terra">{saveError}</span>}
+      </div>
+    </div>
+  )
+}
+
+// ─── Blueprint tab (optional guided prompts) ───────────────────────────────────
+
+function BlueprintTab({ pursuit }: { pursuit: Pursuit }) {
+  const supabase = createClient()
+
+  type DraftKey = 'core_question' | 'what' | 'why' | 'success_looks_like' | 'open_question'
+  type Draft = Record<DraftKey, string>
+
+  const initialRef = useRef<Draft>({
+    core_question: pursuit.core_question ?? '',
+    what: pursuit.what ?? '',
+    why: pursuit.why ?? '',
+    success_looks_like: pursuit.success_looks_like ?? '',
+    open_question: pursuit.open_question ?? '',
+  })
+
+  const [draft, setDraft] = useState<Draft>({ ...initialRef.current })
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initialRef.current)
+
+  const handleSave = async () => {
+    if (saving) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const newCoreQuestion = draft.core_question.trim()
+      const coreQuestionChanged = newCoreQuestion !== initialRef.current.core_question
+
+      await updatePursuit(supabase, pursuit.id, {
+        core_question: newCoreQuestion || null,
+        what: draft.what.trim() || null,
+        why: draft.why.trim() || null,
+        success_looks_like: draft.success_looks_like.trim() || null,
+        open_question: draft.open_question.trim() || null,
+      })
+
+      // Core question changed — the resonance embedding is now stale.
+      // Fire-and-forget: regenerates it and re-sweeps the corpus.
+      if (coreQuestionChanged && newCoreQuestion) {
+        void supabase.functions.invoke('match-corpus-to-pursuit', {
+          body: { pursuit_id: pursuit.id },
+        })
+      }
+
+      initialRef.current = {
+        core_question: newCoreQuestion,
+        what: draft.what.trim(),
+        why: draft.why.trim(),
+        success_looks_like: draft.success_looks_like.trim(),
+        open_question: draft.open_question.trim(),
+      }
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+    } catch {
+      setSaveError('Something went wrong. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const FIELDS: { key: DraftKey; label: string; hint: string }[] = [
+    { key: 'core_question', label: 'Core question', hint: 'The antenna — what Ki uses to know what belongs here, once this pursuit has one.' },
+    { key: 'what', label: 'What', hint: 'What you’re actually building or working toward.' },
+    { key: 'why', label: 'Why', hint: 'Why this matters to you.' },
+    { key: 'success_looks_like', label: 'Success looks like', hint: 'What it looks like when this is working.' },
+    { key: 'open_question', label: 'Open question', hint: 'Whatever you’re still not sure about.' },
+  ]
+
+  const inputClass = 'w-full bg-charcoal/[0.03] dark:bg-[#161514] border border-charcoal/10 dark:border-white/[0.08] rounded-[10px] px-4 py-[9px] font-serif text-[14px] text-charcoal dark:text-[#f0ede8] placeholder:text-charcoal/25 dark:placeholder:text-[#5c5a57] outline-none focus:border-charcoal/20 dark:focus:border-white/[0.15] transition-colors'
+
+  return (
+    <div className="px-7 py-[26px] max-w-[620px]">
+      <div className="text-[11px] font-medium text-charcoal/55 dark:text-[#9e9b96] uppercase tracking-[0.08em] mb-2">
+        Blueprint
+      </div>
+      <p className="font-sans text-[12px] text-charcoal/40 dark:text-[#5c5a57] leading-relaxed mb-5">
+        All optional — prompts to help you think through what this pursuit is and why, whenever it's ready for that.
+      </p>
+
+      <div className="space-y-5 mb-7">
+        {FIELDS.map(({ key, label, hint }) => (
+          <div key={key}>
+            <label className="block text-[11px] font-medium text-charcoal/50 dark:text-[#5c5a57] uppercase tracking-[0.07em] mb-[6px]">
+              {label}
+            </label>
+            <p className="font-sans text-[11px] text-charcoal/35 dark:text-[#5c5a57] mb-[6px]">{hint}</p>
+            <textarea
+              value={draft[key]}
+              onChange={e => setDraft(prev => ({ ...prev, [key]: e.target.value }))}
+              rows={3}
+              className={`${inputClass} resize-none leading-relaxed`}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          onClick={handleSave}
+          disabled={!dirty || saving}
+          className={[
+            'px-5 py-[9px] rounded-[10px] font-sans text-[13px] font-semibold transition-all',
+            dirty && !saving
               ? 'bg-accent text-on-accent hover:bg-accent/90'
               : 'bg-charcoal/8 dark:bg-white/5 text-charcoal/25 dark:text-[#5c5a57] cursor-not-allowed',
           ].join(' ')}
@@ -443,6 +549,7 @@ export function PursuitSettingsClient({ pursuit }: { pursuit: Pursuit }) {
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
         {tab === 'details'    && <DetailsTab    pursuit={pursuit} />}
+        {tab === 'blueprint'  && <BlueprintTab  pursuit={pursuit} />}
         {tab === 'appearance' && <AppearanceTab pursuit={pursuit} />}
         {tab === 'management' && <ManagementTab pursuit={pursuit} />}
       </div>

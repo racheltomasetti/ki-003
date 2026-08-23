@@ -14,9 +14,8 @@ const STEPS = [
     type: 'intro',
     question: 'Start a pursuit',
     paragraphs: [
-      'A pursuit is not a project with a deadline. It is something you are carrying — a question you are living, a thing you are building, a direction you are moving in.',
-      'At its center is a core question: the guiding light that gives the pursuit its meaning and makes new information relevant or not.',
-      'You carry a maximum of three active pursuits at any time. Three is enough to hold the complexity of a life in motion — not so many that attention fragments and nothing receives what it deserves. Constraints create focus. Focus creates depth.',
+      'A pursuit is a bucket for whatever you are directing energy toward — a question you are living, a thing you are building, a direction you are moving in. It can be anything.',
+      'Give it a name now. You can deepen it later from its settings — a core question, a blueprint of what you are building and why — once it is real enough to ask.',
     ],
   },
   {
@@ -36,19 +35,6 @@ const STEPS = [
     required: true,
   },
   {
-    key: 'core_question',
-    type: 'textarea',
-    question: 'What is the core question?',
-    hint: 'This is the antenna. Ki uses it to know what belongs here — what to surface, connect, and return to as your thinking deepens.',
-    placeholder: 'What does it look like to build software that is deeply alive?',
-    examples: [
-      'What does it look like to build software that is deeply alive?',
-      'How do I become someone who follows through?',
-      'What kind of creator do I actually want to be?',
-    ],
-    required: true,
-  },
-  {
     key: 'pursuit_mode',
     type: 'chips',
     question: 'How are you moving through this right now?',
@@ -63,12 +49,11 @@ const STEPS = [
   },
 ] as const
 
-type StepKey = 'name' | 'description' | 'core_question' | 'pursuit_mode'
+type StepKey = 'name' | 'description' | 'pursuit_mode'
 
 type Answers = {
   name: string
   description: string
-  core_question: string
   pursuit_mode: PursuitMode | ''
 }
 
@@ -80,7 +65,6 @@ export default function NewPursuitPage() {
   const [answers, setAnswers] = useState<Answers>({
     name: '',
     description: '',
-    core_question: '',
     pursuit_mode: '',
   })
   const [submitting, setSubmitting] = useState(false)
@@ -137,33 +121,12 @@ export default function NewPursuitPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      const { data: existing } = await supabase
-        .from('pursuits')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-      if ((existing ?? []).length >= 3) {
-        setError('You already have 3 active pursuits. Archive one before starting another.')
-        setSubmitting(false)
-        return
-      }
-
       const pursuit = await createPursuit(supabase, user.id, {
         name: answers.name.trim(),
         description: answers.description.trim() || undefined,
-        core_question: answers.core_question.trim() || undefined,
         pursuit_mode: answers.pursuit_mode || undefined,
         status: 'active',
       })
-
-      // Fire-and-forget: generates core_question_embedding (self-healing if
-      // missing) and sweeps the existing corpus for resonance. Runs async on
-      // the server; don't block navigation waiting on it.
-      if (pursuit.core_question) {
-        void supabase.functions.invoke('match-corpus-to-pursuit', {
-          body: { pursuit_id: pursuit.id },
-        })
-      }
 
       router.push(`/pursuits/${pursuit.id}`)
     } catch (err) {
@@ -270,34 +233,15 @@ export default function NewPursuitPage() {
 
           {/* Textarea fields */}
           {current.type === 'textarea' && (
-            <>
-              {'examples' in current && current.examples && (
-                <div className="mb-6 rounded-[14px] border border-charcoal/8 dark:border-cream/10 bg-charcoal/[0.03] dark:bg-white/[0.03] px-4 py-3">
-                  <p className="font-sans text-[10px] font-semibold uppercase tracking-[0.1em] text-charcoal/35 dark:text-cream/35 mb-2">
-                    Examples
-                  </p>
-                  <ul className="space-y-1.5">
-                    {current.examples.map((ex) => (
-                      <li
-                        key={ex}
-                        className="font-serif text-[13px] italic text-charcoal/50 dark:text-cream/50 leading-snug"
-                      >
-                        {ex}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <textarea
-                ref={textareaRef}
-                value={answers[current.key as StepKey] as string}
-                onChange={(e) => handleTextareaChange(e, current.key)}
-                onKeyDown={handleTextareaKeyDown}
-                placeholder={'placeholder' in current ? current.placeholder : ''}
-                rows={4}
-                className="w-full font-serif text-xl text-charcoal dark:text-cream bg-transparent border-b-2 border-charcoal/20 dark:border-cream/20 focus:border-accent outline-none resize-none leading-relaxed placeholder:text-charcoal/20 dark:placeholder:text-cream/20 transition-colors pb-3"
-              />
-            </>
+            <textarea
+              ref={textareaRef}
+              value={answers[current.key as StepKey] as string}
+              onChange={(e) => handleTextareaChange(e, current.key)}
+              onKeyDown={handleTextareaKeyDown}
+              placeholder={'placeholder' in current ? current.placeholder : ''}
+              rows={4}
+              className="w-full font-serif text-xl text-charcoal dark:text-cream bg-transparent border-b-2 border-charcoal/20 dark:border-cream/20 focus:border-accent outline-none resize-none leading-relaxed placeholder:text-charcoal/20 dark:placeholder:text-cream/20 transition-colors pb-3"
+            />
           )}
 
           {/* Mode chips */}

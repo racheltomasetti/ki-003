@@ -55,20 +55,14 @@ export default function DocsPage() {
             you are living, a thing you are building, a direction you are moving in.
           </p>
           <p>
-            At its center is a <strong className="text-charcoal dark:text-cream font-semibold">core question</strong>:
-            the guiding light that gives the pursuit its meaning and makes new information relevant or not.
+            It can be anything — learning something, building something, becoming someone. There is no
+            cap on how many you carry.
+          </p>
+          <p>
+            A pursuit can optionally grow a <strong className="text-charcoal dark:text-cream font-semibold">core question</strong>:
+            the guiding light that gives it deeper meaning and makes new information relevant or not.
             For example: <em>&ldquo;What does it look like to build software that is deeply alive?&rdquo;</em>
-          </p>
-          <p>
-            You carry a maximum of <strong className="text-charcoal dark:text-cream font-semibold">three active pursuits</strong> at
-            any time. This is intentional. Three is enough to hold the complexity of a life in motion —
-            not so many that attention fragments and nothing receives what it deserves.
-            Constraints create focus. Focus creates depth.
-          </p>
-          <p>
-            The broader landscape of what you are curious about but not yet fully carrying lives as
-            <strong className="text-charcoal dark:text-cream font-semibold"> curiosities</strong> — the antechamber.
-            Some will crystallize into pursuits when a slot opens and the question becomes live enough to carry.
+            Not every pursuit needs one right away — you can add one later, once it is real enough to ask.
           </p>
         </Section>
 

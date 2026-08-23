@@ -4,7 +4,7 @@
 
 Ki is intentional software for creating the life you desire. It is not a note-taking app, a journal, or a second brain. It is the space where raw, unfinished thinking becomes something you can work with — where captures accumulate into clarity, and clarity becomes action.
 
-The central entity is a **pursuit**: something you are carrying — a question you are living, a thing you are building, a direction you are moving in. At its center is a core question that gives the pursuit its meaning. Users carry a maximum of three active pursuits at a time. Anything not yet ready to carry lives as a **curiosity** (uncapped, no core question, same table, different status).
+The central entity is a **pursuit**: a bucket for whatever you are directing energy toward — a question you are living, a thing you are building, a direction you are moving in. Can be anything; no cap on how many. A pursuit can optionally grow a core question that gives it deeper meaning — not required to create or use one.
 
 The loop: **capture a thought → connect it to a pursuit → distill it into action.**
 
@@ -194,7 +194,7 @@ packages/services/src/
 
 **Audio is ephemeral.** Record → transcribe → store transcript → delete audio. Audio never persists.
 
-**Pursuits are the primary organizational unit.** A capture can belong to multiple pursuits. Tags are cross-cutting labels that work inside and across pursuits. Both exist — they are different tools. Maximum three active pursuits per user (hard constraint). Curiosities are uncapped and live in the same table with `status='curiosity'`.
+**Pursuits are the primary organizational unit.** A capture can belong to multiple pursuits. Tags are cross-cutting labels that work inside and across pursuits. Both exist — they are different tools. No cap on how many pursuits a user carries; status is just `'active'` or `'archived'`.
 
 **The pursuit workspace is pursuit-scoped on web.** Each pursuit has a workspace. Captures assigned to that pursuit are available as context. The agent reads the pursuit's corpus and core question when operating in a pursuit workspace.
 
@@ -235,8 +235,8 @@ deleted  → permanent, cascades to enrichments
 
 **capture_tags** — capture_id, tag_id, user_id
 
-**pursuits** — id, user_id, name, description, color, **status** ('active'|'curiosity'|'archived'), **core_question** (text, null for curiosities), **core_question_embedding** (vector 1536), what, why, success_looks_like, open_question
-— Max 3 active pursuits per user. See `docs/PURSUIT_MODEL.md` for full spec.
+**pursuits** — id, user_id, name, description, color, **status** ('active'|'archived'), **core_question** (text, optional), **core_question_embedding** (vector 1536), pursuit_mode, what, why, success_looks_like, open_question (blueprint fields, all optional)
+— No cap on how many. See `docs/PURSUIT_MODEL.md` for full spec.
 
 **capture_pursuits** — capture_id, pursuit_id, user_id
 
@@ -248,7 +248,7 @@ deleted  → permanent, cascades to enrichments
 
 **enrich-capture** — triggered by Postgres webhook on captures INSERT. Claude Haiku enrichment + OpenAI embedding + pursuit resonance matching (writes `pursuit_connections` to enrichments). Never blocks the capture.
 
-**match-corpus-to-pursuit** — triggered when a pursuit is promoted from curiosity → active. Retroactive resonance pass across the user's full corpus. Writes `pursuit_connections` entries for matches above threshold. Runs asynchronously.
+**match-corpus-to-pursuit** — triggered whenever a pursuit's core question is set or changed (at creation or later from Settings → Blueprint). Retroactive resonance pass across the user's full corpus. Writes `pursuit_connections` entries for matches above threshold. Runs asynchronously.
 
 **chat-with-ki** — called from mobile chat tab and web. Embeds question → match_captures RPC (pgvector) → layers memory document → Claude Sonnet → returns response + citations.
 
@@ -303,7 +303,6 @@ cd apps/mobile && npx expo run:ios   # Run on iOS simulator
 - Do not use `is_pinned` — the field is `is_starred`
 - Do not create a Supabase client inline in a component — use the injected client pattern
 - Do not use "project" terminology anywhere — the entity is "pursuit". Tables: `pursuits`, `capture_pursuits`. Routes: `/pursuits/[id]`. Services: `pursuits.ts`.
-- Do not allow more than 3 active pursuits per user — enforce at the service layer
 - Do not write `pursuit_connections` from the app — only `enrich-capture` and `match-corpus-to-pursuit` Edge Functions write this field
 - Read `docs/MISSION.md` before any product decision. Read `docs/PURSUIT_MODEL.md` before any schema or service work.
 

@@ -2,64 +2,39 @@
 ## The Pursuit — Entity Model, Data Schema, and Mechanics
 *Locked: May 2026*
 
+> **Superseded Aug 2026** (migration `023_simplify_pursuits.sql`): the three-slot constraint, the curiosity→active promotion lifecycle, and the mandatory core question below are no longer accurate — see "The Entity" and "The Core Question" as rewritten. The Data Schema section's resonance-matching mechanics (embedding, `pursuit_connections`) are still accurate. Curiosity as a status is gone from the model entirely; curiosity-surfacing may return later as a separate explicit tool, not a pursuit lifecycle state.
+
 ---
 
 ## The Entity
 
-A pursuit is the central organizational unit in Ki.
+A pursuit is a bucket for whatever you are directing energy toward — a question you are living, a thing you are building, a direction you are moving in. It can be anything. There is no cap on how many a user carries.
 
-It is not a project with a deadline. It is not a goal with a finish line. It is something you are carrying — a question you are living, a thing you are building, a direction you are moving in. At its center is a **core question**: the guiding light that gives the pursuit its meaning and makes new information relevant or not.
-
-Pursuits and curiosities are the same kind of thing at different stages of crystallization. They live in one table, differentiated by status.
+A pursuit can optionally grow a **core question**: the guiding light that gives it deeper meaning and makes new information relevant or not, once it has one. This is not required to create or use a pursuit — it is something a pursuit can deepen into, not a gate.
 
 ---
 
 ## Status Lifecycle
 
 ```
-curiosity ──→ active ──→ archived
-                 ↑            │
-                 └────────────┘  (can be reopened if a slot is available)
+active ──→ archived
+   ↑            │
+   └────────────┘  (can be reactivated any time)
 ```
 
-### curiosity
-A vague interest. A question not yet live enough to carry. No core question required. Does not directly receive captures. Uncapped — a user can have as many curiosities as they want. The antechamber.
-
 ### active
-An antenna. Has a core question. Receives captures and resonance matches. Maximum three at any time. This is where thinking deepens.
+The default and only status a pursuit is created with. Receives captures and, if it has a core question, resonance matches.
 
 ### archived
-A pursuit that has run its course, or been set down. Read-only. Its corpus remains fully accessible. Can be reactivated if a slot opens. Archiving is not failure — it is completion of a phase.
-
----
-
-## The Three-Slot Constraint
-
-At any given time, a user carries a maximum of **three active pursuits**.
-
-This is a hard constraint, not a soft recommendation. Three is enough to hold the complexity of a life in motion. It is not so many that attention fragments and nothing receives what it deserves. Constraints create focus. Focus creates depth.
-
-### Promotion conditions
-
-A curiosity becomes active when all three are true:
-
-1. A slot is available (fewer than three active pursuits)
-2. The user explicitly promotes it
-3. A core question is defined
-
-All three conditions matter. The core question is not optional for active pursuits — it is what transforms a vague interest into an active antenna and what powers resonance matching.
-
-### Ki's role in promotion
-
-Ki reflects patterns back without pushing. If a curiosity's name or themes keep appearing in new captures, Ki may surface: "You've returned to this curiosity several times recently — is it ready to become a pursuit?" This is a reflection, not a recommendation.
+A pursuit that has run its course, or been set down. Read-only. Its corpus remains fully accessible. Can be reactivated at any time — there is no slot constraint to work around. Archiving is not failure — it is completion of a phase.
 
 ---
 
 ## The Core Question
 
-Every active pursuit has a core question. Curiosities do not.
+A pursuit's core question is optional, not required. Unset by default.
 
-The core question is the guiding light that gives the pursuit its meaning. It is what makes new information relevant or not. It is the antenna's frequency.
+Where present, it is the guiding light that gives the pursuit its meaning — what makes new information relevant or not, and what powers resonance matching. Where absent, the pursuit is still a fully usable bucket for captures; it just isn't yet an antenna.
 
 **Examples:**
 - "What does it look like to build software that is deeply alive?"
@@ -68,10 +43,10 @@ The core question is the guiding light that gives the pursuit its meaning. It is
 - "What kind of creator do I actually want to be?"
 
 The core question is:
-- User-defined when a curiosity is promoted, or at creation if creating directly as active
-- Editable — a pursuit's question can deepen as understanding deepens
-- Embedded as a vector (1536 dimensions) at write time — the embedding powers resonance matching
+- Set or edited any time from a pursuit's Settings → Blueprint tab, alongside the other optional blueprint prompts (`what`, `why`, `success_looks_like`, `open_question`)
+- Embedded as a vector (1536 dimensions) whenever it's set or changed — the embedding powers resonance matching
 - Stored as both text and embedding on the pursuit row
+- Setting or changing it re-triggers `match-corpus-to-pursuit`, a retroactive sweep of the existing corpus for resonance matches — same mechanism whether this happens at creation or months later
 
 ---
 
@@ -79,22 +54,25 @@ The core question is:
 
 ### `pursuits` table (renamed from `projects`)
 
-Existing columns retained: `id`, `user_id`, `name`, `description`, `color`, `what`, `why`, `success_looks_like`, `open_question`, `created_at`, `updated_at`
-
-New columns:
+Retained from before the rename: `id`, `user_id`, `name`, `description`, `color`, `created_at`, `updated_at`
 
 ```sql
 status                    text          NOT NULL DEFAULT 'active'
--- 'active' | 'curiosity' | 'archived'
--- Existing rows after rename migration default to 'active'
+-- 'active' | 'archived'
 
 core_question             text
--- null for curiosities
--- required before status can be set to 'active'
+-- optional at any status — not required to create or use a pursuit
 
 core_question_embedding   vector(1536)
 -- generated (OpenAI text-embedding-3-small) when core_question is set or updated
 -- null when core_question is null
+
+-- Blueprint fields — added migration 023, all optional, surfaced as guided
+-- prompts in Settings → Blueprint, never gate pursuit creation or use
+what                      text
+why                       text
+success_looks_like        text
+open_question             text
 ```
 
 ### `capture_pursuits` table (renamed from `capture_projects`)
@@ -147,9 +125,9 @@ Every new capture goes through the existing `enrich-capture` Edge Function. As a
 
 This does not block the capture. It runs as part of the same Edge Function invocation, after the primary enrichment is complete.
 
-### At pursuit-creation time (retroactive pass)
+### Whenever a core question is set or changed (retroactive pass)
 
-When a pursuit is promoted from curiosity → active (or created directly as active):
+Whenever a pursuit's core question is set or edited — at creation, or later from Settings → Blueprint, same mechanism either way:
 
 1. The `core_question_embedding` is generated and stored on the pursuit
 2. A background Edge Function (`match-corpus-to-pursuit`) is triggered asynchronously

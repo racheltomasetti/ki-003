@@ -1,6 +1,7 @@
 'use client'
 
-import { useRef, useCallback } from 'react'
+import { useRef, useCallback, useEffect, useState } from 'react'
+import { useTheme } from 'next-themes'
 import {
   Tldraw,
   Editor,
@@ -256,6 +257,15 @@ export function CanvasClient({
   const savedNodeIds = useRef<Set<string>>(new Set(initialNodes.map((n) => n.node_id)))
   const savedEdgeIds = useRef<Set<string>>(new Set(initialEdges.map((e) => e.edge_id)))
   const isHydrating = useRef(false)
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const { resolvedTheme } = useTheme()
+
+  // tldraw's own dark mode is independent of the site's next-themes toggle —
+  // keep it in sync so the canvas follows manual theme switches, not just OS pref.
+  useEffect(() => {
+    if (!editor || !resolvedTheme) return
+    editor.user.updateUserPreferences({ colorScheme: resolvedTheme === 'dark' ? 'dark' : 'light' })
+  }, [editor, resolvedTheme])
 
   const syncToDb = useCallback(
     (editor: Editor) => {
@@ -305,6 +315,8 @@ export function CanvasClient({
 
   const handleMount = useCallback(
     (editor: Editor) => {
+      setEditor(editor)
+
       // Hydrate canvas from DB data
       isHydrating.current = true
       hydrateCanvas(editor, initialNodes, initialEdges)
@@ -328,7 +340,7 @@ export function CanvasClient({
       {/* Floating back button */}
       <div className="absolute top-4 left-4 z-[300] flex items-center gap-2">
         <Link
-          href={`/projects/${projectId}`}
+          href={`/pursuits/${projectId}`}
           className="flex items-center gap-1.5 rounded-full border border-charcoal/15 bg-cream/90 dark:bg-charcoal/90 dark:border-cream/15 backdrop-blur-sm px-3 py-1.5 text-sm font-sans text-charcoal dark:text-cream hover:bg-cream dark:hover:bg-charcoal transition-colors"
         >
           <LuArrowLeft className="size-3.5" />
@@ -338,7 +350,6 @@ export function CanvasClient({
 
       <Tldraw
         onMount={handleMount}
-        inferDarkMode
         components={{ PageMenu: null }}
       />
     </div>

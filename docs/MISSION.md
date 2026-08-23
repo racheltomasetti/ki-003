@@ -27,12 +27,13 @@ Your thoughts are the raw material. Unfinished, tangled, half-formed — the hay
 Ki is organized around a few core entities. How these relate to each other is still being discovered through use. What follows is the current understanding — subject to evolution.
 
 The Pursuit 
-A pursuit is something you are carrying. A question you are living, a thing you are building, a direction you are moving in. At its center is a core question — the guiding light that makes new information relevant or not. Pursuits are active antennas. They are not organizational containers. Captures do not get filed into pursuits — they connect to pursuits through resonance, automatically, based on what they are about.
+A pursuit is a bucket for whatever you are directing energy toward — a question you are living, a thing you are building, a direction you are moving in. It can be anything. There is no cap on how many you carry. Captures do not get filed into pursuits — they connect to pursuits through resonance, automatically, based on what they are about.
+
+A pursuit can optionally grow a core question — the guiding light that makes new information relevant or not, once it has one. Not required to create or use a pursuit; something it can deepen into, not a gate to using it at all.
 
 A pursuit deepens over time. It does not close. It evolves as you do.
 
-Curiosities 
-The broader landscape of what you are sitting with — questions that have not yet demanded full focus, directions you might move, things percolating beneath the surface. A curiosity can crystallize into a pursuit when it becomes alive enough to carry a core question.
+(Curiosity-surfacing — Ki noticing a theme you keep circling before you have named it as a pursuit — is a real idea, but deliberately not part of the core model right now. It may return later as its own explicit tool that audits the corpus, not as a pursuit lifecycle state.)
 
 Projects 
 A project is a specific thing you are building toward a real outcome. It has edges — a shape, an end state, a sequence of decisions and actions that lead somewhere concrete. Projects emerge from pursuits or stand alone. They are thinking spaces where you work something all the way through mentally before taking the first physical step. The project is not a task list. It is the runway that makes action possible.

@@ -1,9 +1,9 @@
 // Ki — pursuits service
 //
-// Pursuits are the central organizational unit in Ki — something the user
-// is carrying: a question they are living, a thing they are building, a
-// direction they are moving in. Max 3 active pursuits per user.
-// Curiosities (status='curiosity') are uncapped and have no core_question.
+// Pursuits are lightweight buckets — something the user is carrying,
+// directing energy toward. Can be anything. No cap on how many. A core
+// question is optional, not required — it's the antenna a pursuit can
+// grow once it has one, not a gate to using the bucket at all.
 // See docs/PURSUIT_MODEL.md for full spec.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -26,15 +26,6 @@ export async function getActivePursuits(client: SupabaseClient, userId: string) 
     .order('created_at', { ascending: true })
 }
 
-export async function getCuriosities(client: SupabaseClient, userId: string) {
-  return client
-    .from('pursuits')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('status', 'curiosity')
-    .order('created_at', { ascending: false })
-}
-
 export async function getArchivedPursuits(client: SupabaseClient, userId: string) {
   return client
     .from('pursuits')
@@ -54,6 +45,10 @@ export async function createPursuit(
     status?: PursuitStatus
     core_question?: string
     pursuit_mode?: string
+    what?: string
+    why?: string
+    success_looks_like?: string
+    open_question?: string
   }
 ): Promise<Pursuit> {
   const { data: pursuit, error } = await client
@@ -63,9 +58,13 @@ export async function createPursuit(
       name: data.name.trim(),
       description: data.description ?? null,
       color: data.color ?? null,
-      status: data.status ?? 'curiosity',
+      status: data.status ?? 'active',
       core_question: data.core_question ?? null,
       pursuit_mode: data.pursuit_mode ?? null,
+      what: data.what ?? null,
+      why: data.why ?? null,
+      success_looks_like: data.success_looks_like ?? null,
+      open_question: data.open_question ?? null,
     })
     .select()
     .single()
@@ -82,6 +81,10 @@ export async function updatePursuit(
     color: string | null
     pursuit_mode: string | null
     core_question: string | null
+    what: string | null
+    why: string | null
+    success_looks_like: string | null
+    open_question: string | null
   }>
 ) {
   return client
@@ -90,35 +93,6 @@ export async function updatePursuit(
     .eq('id', pursuitId)
     .select()
     .single()
-}
-
-// Promote a curiosity to an active pursuit.
-// Validates: slot available (< 3 active), core_question provided.
-// Note: embedding generation for core_question_embedding is handled by the
-// match-corpus-to-pursuit Edge Function, triggered after this call.
-export async function promotePursuit(
-  client: SupabaseClient,
-  userId: string,
-  pursuitId: string,
-  coreQuestion: string
-): Promise<Pursuit> {
-  const { data: active, error: countError } = await client
-    .from('pursuits')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('status', 'active')
-  if (countError) throw countError
-  if ((active ?? []).length >= 3) {
-    throw new Error('Maximum of 3 active pursuits reached. Archive one before promoting.')
-  }
-  const { data: pursuit, error } = await client
-    .from('pursuits')
-    .update({ status: 'active', core_question: coreQuestion.trim() })
-    .eq('id', pursuitId)
-    .select()
-    .single()
-  if (error) throw error
-  return pursuit as Pursuit
 }
 
 export async function archivePursuit(client: SupabaseClient, pursuitId: string) {

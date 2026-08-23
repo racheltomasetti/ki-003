@@ -4,11 +4,10 @@ import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels'
 import { IoMdSettings } from 'react-icons/io'
-import { LuArrowLeft } from 'react-icons/lu'
+import { LuArrowLeft, LuNetwork } from 'react-icons/lu'
 import { createClient } from '@/lib/supabase/client'
 import { addPursuitMessage, clearPursuitConversation, saveArtifactCapture } from '@ki/services'
-import { ArtifactPanel } from '@/components/ArtifactPanel'
-import type { Pursuit, CaptureWithEnrichment, PursuitConversation, Artifact } from '@ki/types'
+import type { Pursuit, CaptureWithEnrichment, PursuitConversation } from '@ki/types'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -765,10 +764,6 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
   const [isThinking, setIsThinking] = useState(false)
   const [savingMessageId, setSavingMessageId] = useState<string | null>(null)
 
-  const [artifact, setArtifact] = useState<Artifact | null>(null)
-  const [savingArtifact, setSavingArtifact] = useState(false)
-  const [artifactSaved, setArtifactSaved] = useState(false)
-
   const handleSelectCapture = (id: string, quote?: string) => {
     setSelectedCaptureId(id)
     setHighlightQuote(quote ?? null)
@@ -796,28 +791,6 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
       console.error('save message error:', err)
     } finally {
       setSavingMessageId(null)
-    }
-  }
-
-  const handleSaveArtifact = async () => {
-    if (!artifact) return
-    setSavingArtifact(true)
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-
-      await saveArtifactCapture(supabase, {
-        userId: user.id,
-        body: artifact.text,
-        title: artifact.title,
-        referencedCaptureIds: artifact.referenced_capture_ids,
-        pursuitId: pursuit.id,
-      })
-      setArtifactSaved(true)
-    } catch (err) {
-      console.error('save artifact error:', err)
-    } finally {
-      setSavingArtifact(false)
     }
   }
 
@@ -853,21 +826,15 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
           pursuit_id: pursuit.id,
           message: content,
           conversation_history: history,
-          current_artifact: artifact ? { title: artifact.title, text: artifact.text } : null,
         },
       })
 
       if (fnError) throw fnError
 
-      const agentData = data as { response: string; citations?: Citation[]; artifact?: Artifact }
+      const agentData = data as { response: string; citations?: Citation[] }
       const kiResponse = stripCitationsBlock(
         agentData.response ?? 'Something went wrong. Please try again.',
       )
-
-      if (agentData.artifact) {
-        setArtifact(agentData.artifact)
-        setArtifactSaved(false)
-      }
 
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
@@ -931,13 +898,22 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
             </span>
           )}
         </div>
-        <Link
-          href={`/pursuits/${pursuit.id}/settings`}
-          className="flex items-center justify-center shrink-0 p-1 -m-1 text-charcoal/40 dark:text-[#9e9b96] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors"
-          aria-label="Pursuit settings"
-        >
-          <IoMdSettings className="size-[18px]" aria-hidden />
-        </Link>
+        <div className="flex items-center gap-3 shrink-0">
+          <Link
+            href={`/pursuits/${pursuit.id}/canvas`}
+            className="flex items-center justify-center shrink-0 p-1 -m-1 text-charcoal/40 dark:text-[#9e9b96] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors"
+            aria-label="Canvas"
+          >
+            <LuNetwork className="size-[18px]" aria-hidden />
+          </Link>
+          <Link
+            href={`/pursuits/${pursuit.id}/settings`}
+            className="flex items-center justify-center shrink-0 p-1 -m-1 text-charcoal/40 dark:text-[#9e9b96] hover:text-charcoal dark:hover:text-[#f0ede8] transition-colors"
+            aria-label="Pursuit settings"
+          >
+            <IoMdSettings className="size-[18px]" aria-hidden />
+          </Link>
+        </div>
       </div>
 
       {/* Resizable panels */}
@@ -947,7 +923,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
           autoSaveId={`pursuit-workspace-v2-${pursuit.id}`}
           className="h-full"
         >
-          <Panel defaultSize={25} minSize={18} maxSize={40} className="overflow-hidden">
+          <Panel defaultSize={28} minSize={20} maxSize={42} className="overflow-hidden">
             <CorpusPanel
               captures={captures}
               selectedId={selectedCaptureId}
@@ -959,19 +935,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
 
           <PanelResizeHandle className="w-1.5 flex-shrink-0 bg-charcoal/8 dark:bg-white/7 hover:bg-accent/30 data-[resize-handle-active]:bg-accent/50 transition-colors cursor-col-resize" />
 
-          <Panel defaultSize={35} minSize={22} maxSize={50} className="overflow-hidden">
-            <ArtifactPanel
-              artifact={artifact}
-              onChange={next => { setArtifact(next); setArtifactSaved(false) }}
-              onSave={handleSaveArtifact}
-              saving={savingArtifact}
-              saved={artifactSaved}
-            />
-          </Panel>
-
-          <PanelResizeHandle className="w-1.5 flex-shrink-0 bg-charcoal/8 dark:bg-white/7 hover:bg-accent/30 data-[resize-handle-active]:bg-accent/50 transition-colors cursor-col-resize" />
-
-          <Panel defaultSize={40} minSize={28} className="overflow-hidden">
+          <Panel defaultSize={72} minSize={55} className="overflow-hidden">
             <ChatPanel
               captures={captures}
               captureCount={captures.length}

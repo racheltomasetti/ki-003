@@ -174,7 +174,7 @@ export interface Flow {
 
 export type FlowEndInput = Partial<Pick<Flow, 'debrief' | 'energy_after'>>
 
-export type PursuitStatus = 'active' | 'curiosity' | 'archived'
+export type PursuitStatus = 'active' | 'archived'
 
 export type PursuitMode = 'building' | 'exploring' | 'becoming' | 'figuring_out'
 
@@ -187,23 +187,6 @@ export interface DistilledCaptureMetadata {
   distilled_at: string               // ISO timestamp of when the user saved this distilled thought
   pursuit_id?: string                // the pursuit workspace this was distilled in, if any — absent when saved from global Create
 }
-
-// ─── Artifacts ──────────────────────────────────────────────────────────────
-// Discriminated union, deliberately extensible — v1 ships 'prose' only.
-// Widen ArtifactKind + add a union member when a second kind ships; see
-// .claude/ARTIFACTS_BUILD_PLAN.md for outline/mermaid shapes to reconcile
-// against then (that plan predates this tool-calling integration).
-
-export type ArtifactKind = 'prose'
-
-export interface ProseArtifact {
-  kind: 'prose'
-  title?: string
-  text: string
-  referenced_capture_ids: string[]
-}
-
-export type Artifact = ProseArtifact
 
 // Shape of each entry in enrichments.pursuit_connections jsonb column.
 // Written by enrich-capture (live) and match-corpus-to-pursuit (retroactive).
@@ -221,9 +204,13 @@ export interface Pursuit {
   description: string | null
   color: string | null
   status: PursuitStatus
-  core_question: string | null        // null for curiosities; required for active
+  core_question: string | null        // optional — Ki's antenna if provided
   core_question_embedding: number[] | null
   pursuit_mode: PursuitMode | null
+  what: string | null                 // blueprint prompt — what you're building
+  why: string | null                  // blueprint prompt — why it matters
+  success_looks_like: string | null   // blueprint prompt
+  open_question: string | null        // blueprint prompt
   created_at: string
   updated_at: string
 }

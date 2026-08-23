@@ -755,10 +755,14 @@ export type Database = {
           description: string | null
           id: string
           name: string
+          open_question: string | null
           pursuit_mode: string | null
           status: string
+          success_looks_like: string | null
           updated_at: string
           user_id: string
+          what: string | null
+          why: string | null
         }
         Insert: {
           color?: string | null
@@ -768,10 +772,14 @@ export type Database = {
           description?: string | null
           id?: string
           name: string
+          open_question?: string | null
           pursuit_mode?: string | null
           status?: string
+          success_looks_like?: string | null
           updated_at?: string
           user_id: string
+          what?: string | null
+          why?: string | null
         }
         Update: {
           color?: string | null
@@ -781,10 +789,14 @@ export type Database = {
           description?: string | null
           id?: string
           name?: string
+          open_question?: string | null
           pursuit_mode?: string | null
           status?: string
+          success_looks_like?: string | null
           updated_at?: string
           user_id?: string
+          what?: string | null
+          why?: string | null
         }
         Relationships: [
           {
