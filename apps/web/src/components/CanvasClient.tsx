@@ -176,6 +176,26 @@ function styleColorProps(style: Record<string, unknown> | null): Record<string, 
   return props
 }
 
+function storagePathForImage(
+  editor: Editor,
+  shape: TLImageShape,
+  byAssetId: Map<string, string>,
+): string | null {
+  const asset = shape.props.assetId ? editor.getAsset(shape.props.assetId) : undefined
+  if (typeof asset?.meta?.storagePath === 'string') return asset.meta.storagePath
+  if (shape.props.assetId) return byAssetId.get(shape.props.assetId) ?? null
+  return null
+}
+
+function seedNodeMediaPaths(nodes: CanvasNode[]): Map<string, string> {
+  const paths = new Map<string, string>()
+  for (const node of nodes) {
+    const path = node.media_paths?.[0]
+    if (node.type === 'image' && path) paths.set(node.node_id, path)
+  }
+  return paths
+}
+
 async function hydrateCanvas(
   editor: Editor,
   nodes: CanvasNode[],
@@ -383,6 +403,7 @@ export function CanvasClient({
   const savedEdgeIds = useRef<Set<string>>(new Set(initialEdges.map((e) => e.edge_id)))
   const isHydrating = useRef(false)
   const storagePathsRef = useRef<Map<string, string>>(new Map())
+  const nodeMediaPathsRef = useRef<Map<string, string>>(seedNodeMediaPaths(initialNodes))
   const [editor, setEditor] = useState<Editor | null>(null)
   const { resolvedTheme } = useTheme()
 
@@ -441,6 +462,8 @@ export function CanvasClient({
       const shapes = editor.getCurrentPageShapes()
       const currentNodeIds = new Set<string>()
       const currentEdgeIds = new Set<string>()
+      const usedAssetIds = new Set<string>()
+      const usedMediaPaths = new Set<string>()
 
       const nodeUpserts: Promise<unknown>[] = []
       const edgeUpserts: Promise<unknown>[] = []
@@ -452,12 +475,24 @@ export function CanvasClient({
             currentEdgeIds.add(shape.id)
             edgeUpserts.push(upsertCanvasEdge(supabase, edgeInsert))
           }
-        } else {
-          const nodeInsert = shapeToNodeInsert(editor, shape, projectId, userId)
-          if (nodeInsert) {
-            currentNodeIds.add(shape.id)
-            nodeUpserts.push(upsertCanvasNode(supabase, nodeInsert))
+          continue
+        }
+
+        if (shape.type === 'image') {
+          const img = shape as TLImageShape
+          if (img.props.assetId) usedAssetIds.add(img.props.assetId)
+          const path = storagePathForImage(editor, img, storagePathsRef.current)
+          if (path) {
+            usedMediaPaths.add(path)
+            nodeMediaPathsRef.current.set(shape.id, path)
+            if (img.props.assetId) storagePathsRef.current.set(img.props.assetId, path)
           }
+        }
+
+        const nodeInsert = shapeToNodeInsert(editor, shape, projectId, userId)
+        if (nodeInsert) {
+          currentNodeIds.add(shape.id)
+          nodeUpserts.push(upsertCanvasNode(supabase, nodeInsert))
         }
       }
 
@@ -474,7 +509,24 @@ export function CanvasClient({
         deleteCanvasEdge(supabase, projectId, edgeId),
       )
 
-      void Promise.all([...nodeUpserts, ...edgeUpserts, ...nodeDeletes, ...edgeDeletes])
+      const orphanedPaths = new Set<string>()
+      for (const nodeId of deletedNodeIds) {
+        const path = nodeMediaPathsRef.current.get(nodeId)
+        nodeMediaPathsRef.current.delete(nodeId)
+        if (path && !usedMediaPaths.has(path)) orphanedPaths.add(path)
+      }
+      for (const [assetId, path] of [...storagePathsRef.current]) {
+        if (usedAssetIds.has(assetId)) continue
+        storagePathsRef.current.delete(assetId)
+        if (!usedMediaPaths.has(path)) orphanedPaths.add(path)
+      }
+
+      const mediaDeletes = [...orphanedPaths].map(async path => {
+        const { error } = await deleteMedia(supabase, path)
+        if (error) console.error('canvas image: failed to delete', path, error.message)
+      })
+
+      void Promise.all([...nodeUpserts, ...edgeUpserts, ...nodeDeletes, ...edgeDeletes, ...mediaDeletes])
 
       savedNodeIds.current = currentNodeIds
       savedEdgeIds.current = currentEdgeIds

@@ -2,10 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { PanelGroup, Panel, PanelResizeHandle } from 'react-resizable-panels'
+import { PanelGroup, Panel, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { IoMdSettings } from 'react-icons/io'
 import { IoChatbox } from 'react-icons/io5'
-import { LuArrowLeft, LuLibrary } from 'react-icons/lu'
+import { LuArrowLeft, LuChevronsLeft, LuChevronsRight, LuLibrary } from 'react-icons/lu'
 import { createClient } from '@/lib/supabase/client'
 import { addPursuitMessage, clearPursuitConversation, saveArtifactCapture } from '@ki/services'
 import { CanvasClient } from '@/components/CanvasClient'
@@ -21,6 +21,37 @@ interface Citation {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const TOOLBAR_ICON_BTN =
+  'size-8 shrink-0 flex items-center justify-center rounded-[8px] transition-colors cursor-pointer text-charcoal/40 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#9e9b96] hover:bg-charcoal/5 dark:hover:bg-white/5'
+
+function CollapseSideButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Collapse side panel"
+      title="Collapse panel"
+      className={TOOLBAR_ICON_BTN}
+    >
+      <LuChevronsRight className="size-4" aria-hidden />
+    </button>
+  )
+}
+
+function ExpandSideButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Expand side panel"
+      title="Expand panel"
+      className={TOOLBAR_ICON_BTN}
+    >
+      <LuChevronsLeft className="size-4" aria-hidden />
+    </button>
+  )
+}
 
 const CAPTURE_QUOTE_SERIF =
   'font-serif text-[12px] font-light italic text-charcoal/70 dark:text-[#9e9b96]'
@@ -351,6 +382,7 @@ function CorpusPanel({
   search,
   onSelect,
   onBack,
+  onCollapse,
 }: {
   captures: CaptureWithEnrichment[]
   selectedId: string | null
@@ -358,6 +390,7 @@ function CorpusPanel({
   search: string
   onSelect: (id: string, quote?: string) => void
   onBack: () => void
+  onCollapse: () => void
 }) {
   const selected = captures.find(c => c.id === selectedId) ?? null
   const bodyScrollRef = useRef<HTMLDivElement>(null)
@@ -409,6 +442,7 @@ function CorpusPanel({
               minute: '2-digit',
             })}
           </span>
+          <CollapseSideButton onClick={onCollapse} />
         </div>
 
         <div ref={bodyScrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
@@ -751,11 +785,32 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
   const [savingMessageId, setSavingMessageId] = useState<string | null>(null)
   const [sidePanelTab, setSidePanelTab] = useState<'chat' | 'captures'>('chat')
   const [captureSearch, setCaptureSearch] = useState('')
+  const [sideCollapsed, setSideCollapsed] = useState(false)
+  const sidePanelRef = useRef<ImperativePanelHandle>(null)
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const panel = sidePanelRef.current
+      if (panel) setSideCollapsed(panel.isCollapsed())
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [pursuit.id])
+
+  const collapseSidePanel = () => {
+    setSideCollapsed(true)
+    sidePanelRef.current?.collapse()
+  }
+
+  const openSidePanel = (tab: 'chat' | 'captures' = sidePanelTab) => {
+    setSidePanelTab(tab)
+    setSideCollapsed(false)
+    sidePanelRef.current?.expand()
+  }
 
   const handleSelectCapture = (id: string, quote?: string) => {
     setSelectedCaptureId(id)
     setHighlightQuote(quote ?? null)
-    setSidePanelTab('captures')
+    openSidePanel('captures')
   }
 
   const handleBack = () => {
@@ -899,14 +954,15 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
       </div>
 
       {/* Resizable panels — canvas as the base interface, chat/captures docked alongside */}
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0">
         <PanelGroup
           id={`pursuit-workspace-${pursuit.id}`}
           direction="horizontal"
-          autoSaveId={`pursuit-workspace-v4-${pursuit.id}`}
+          autoSaveId={`pursuit-workspace-v5-${pursuit.id}`}
           className="h-full"
         >
-          <Panel id="canvas" defaultSize={65} minSize={40} className="overflow-hidden">
+          <Panel id="canvas" order={1} defaultSize={65} minSize={40} className="overflow-hidden">
             <CanvasClient
               projectId={pursuit.id}
               userId={userId}
@@ -915,10 +971,29 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
             />
           </Panel>
 
-          <PanelResizeHandle className="w-1.5 flex-shrink-0 bg-charcoal/8 dark:bg-white/7 hover:bg-accent/30 data-[resize-handle-active]:bg-accent/50 transition-colors cursor-col-resize" />
+          <PanelResizeHandle
+            disabled={sideCollapsed}
+            className={
+              sideCollapsed
+                ? 'pointer-events-none w-0'
+                : 'w-1.5 flex-shrink-0 bg-charcoal/8 dark:bg-white/7 hover:bg-accent/30 data-[resize-handle-active]:bg-accent/50 transition-colors cursor-col-resize'
+            }
+          />
 
-          <Panel id="side" defaultSize={35} minSize={26} maxSize={48} className="overflow-hidden">
-            <div className="flex flex-col h-full">
+          <Panel
+            id="side"
+            order={2}
+            collapsible
+            collapsedSize={0}
+            defaultSize={35}
+            minSize={26}
+            maxSize={48}
+            className="overflow-hidden"
+            onCollapse={() => setSideCollapsed(true)}
+            onExpand={() => setSideCollapsed(false)}
+            ref={sidePanelRef}
+          >
+            <div className="flex flex-col h-full" aria-hidden={sideCollapsed} inert={sideCollapsed || undefined}>
               {!(sidePanelTab === 'captures' && selectedCaptureId) && (
               <div className="relative z-10 flex items-center gap-1 h-12 px-3 shrink-0 bg-cream dark:bg-[#0f0e0e] shadow-[0_1px_4px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.28)]">
                 {([
@@ -957,6 +1032,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
                     className="ml-1 flex-1 min-w-0 bg-charcoal/5 dark:bg-white/5 rounded-lg px-3 py-1.5 font-sans text-xs text-charcoal dark:text-[#f0ede8] placeholder:text-charcoal/30 dark:placeholder:text-[#5c5a57] outline-none border border-transparent focus:border-charcoal/15 dark:focus:border-white/10 transition-colors"
                   />
                 )}
+                <CollapseSideButton onClick={collapseSidePanel} />
               </div>
               )}
               <div className="flex-1 min-h-0">
@@ -968,6 +1044,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
                     search={captureSearch}
                     onSelect={handleSelectCapture}
                     onBack={handleBack}
+                    onCollapse={collapseSidePanel}
                   />
                 ) : (
                   <ChatPanel
@@ -987,6 +1064,37 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
             </div>
           </Panel>
         </PanelGroup>
+        </div>
+
+        {sideCollapsed && (
+          <div className="w-12 shrink-0 flex flex-col items-center border-l border-charcoal/8 dark:border-white/7 bg-cream dark:bg-[#0f0e0e]">
+            <div className="relative z-10 h-12 w-full flex items-center justify-center shrink-0 shadow-[0_1px_4px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.28)]">
+              <ExpandSideButton onClick={() => openSidePanel()} />
+            </div>
+            <div className="flex flex-col items-center gap-1 px-1.5 pt-2.5 pb-2">
+            {([
+              { tab: 'chat' as const, label: 'Chat', Icon: IoChatbox },
+              { tab: 'captures' as const, label: 'Captures', Icon: LuLibrary },
+            ]).map(({ tab, label, Icon }) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => openSidePanel(tab)}
+                aria-label={`Open ${label.toLowerCase()} panel`}
+                title={label}
+                className={[
+                  'size-8 flex items-center justify-center rounded-[8px] transition-colors cursor-pointer',
+                  sidePanelTab === tab
+                    ? 'bg-charcoal/[0.06] dark:bg-white/[0.08] text-charcoal dark:text-[#f0ede8]'
+                    : 'text-charcoal/40 dark:text-[#5c5a57] hover:text-charcoal dark:hover:text-[#9e9b96]',
+                ].join(' ')}
+              >
+                <Icon className="block size-[1.125rem]" aria-hidden />
+              </button>
+            ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
