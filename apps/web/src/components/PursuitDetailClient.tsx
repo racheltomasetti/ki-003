@@ -901,11 +901,12 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
       {/* Resizable panels — canvas as the base interface, chat/captures docked alongside */}
       <div className="flex-1 min-h-0">
         <PanelGroup
+          id={`pursuit-workspace-${pursuit.id}`}
           direction="horizontal"
-          autoSaveId={`pursuit-workspace-v3-${pursuit.id}`}
+          autoSaveId={`pursuit-workspace-v4-${pursuit.id}`}
           className="h-full"
         >
-          <Panel defaultSize={65} minSize={40} className="overflow-hidden">
+          <Panel id="canvas" defaultSize={65} minSize={40} className="overflow-hidden">
             <CanvasClient
               projectId={pursuit.id}
               userId={userId}
@@ -916,7 +917,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
 
           <PanelResizeHandle className="w-1.5 flex-shrink-0 bg-charcoal/8 dark:bg-white/7 hover:bg-accent/30 data-[resize-handle-active]:bg-accent/50 transition-colors cursor-col-resize" />
 
-          <Panel defaultSize={35} minSize={26} maxSize={48} className="overflow-hidden">
+          <Panel id="side" defaultSize={35} minSize={26} maxSize={48} className="overflow-hidden">
             <div className="flex flex-col h-full">
               {!(sidePanelTab === 'captures' && selectedCaptureId) && (
               <div className="relative z-10 flex items-center gap-1 h-12 px-3 shrink-0 bg-cream dark:bg-[#0f0e0e] shadow-[0_1px_4px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.28)]">

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useCallback, useEffect, useState } from 'react'
+import { useRef, useCallback, useEffect, useState, useMemo } from 'react'
 import { useTheme } from 'next-themes'
 import {
   Tldraw,
@@ -8,7 +8,10 @@ import {
   TLShape,
   TLGeoShape,
   TLArrowShape,
+  TLImageShape,
   TLShapeId,
+  TLAssetId,
+  TLAssetStore,
   TLRichText,
   TLGeoShapeGeoStyle,
   NoteShapeUtil,
@@ -24,8 +27,13 @@ import {
   deleteCanvasNode,
   deleteCanvasEdge,
   deleteEdgesForNode,
+  uploadMedia,
+  getSignedUrl,
+  deleteMedia,
 } from '@ki/services'
 import type { CanvasNode, CanvasEdge, CanvasNodeInsert, CanvasEdgeInsert } from '@ki/types'
+
+const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24
 
 // tldraw notes default to resizeMode: 'none' — no drag-resize at all, only
 // auto-grow height from typed text. 'scale' turns on real resize handles;
@@ -42,6 +50,7 @@ const SHAPE_UTILS = [ResizableNoteShapeUtil]
 function getNodeType(shape: TLShape): string | null {
   if (shape.type === 'text') return 'text'
   if (shape.type === 'note') return 'sticky'
+  if (shape.type === 'image') return 'image'
   if (shape.type === 'geo') {
     const geo = (shape as TLGeoShape).props.geo
     if (geo === 'ellipse') return 'circle'
@@ -68,6 +77,46 @@ function shapeToNodeInsert(
 
   const props = shape.props as Record<string, unknown>
   const meta = (shape.meta ?? {}) as Record<string, unknown>
+
+  if (shape.type === 'image') {
+    const img = shape as TLImageShape
+    const asset = img.props.assetId ? editor.getAsset(img.props.assetId) : undefined
+    const storagePath = typeof asset?.meta?.storagePath === 'string' ? asset.meta.storagePath : null
+    // Don't persist until the file has actually landed in storage — otherwise
+    // refresh rehydrates a broken image (or nothing).
+    if (!storagePath || !img.props.assetId) return null
+    const assetProps = asset?.type === 'image' ? asset.props : null
+
+    return {
+      project_id: projectId,
+      user_id: userId,
+      node_id: shape.id,
+      type: 'image',
+      title: (meta.ki_title as string | null) ?? null,
+      body: null,
+      url: null,
+      url_title: null,
+      media_paths: [storagePath],
+      position_x: shape.x,
+      position_y: shape.y,
+      width: img.props.w,
+      height: img.props.h,
+      style: {
+        assetId: img.props.assetId,
+        mimeType: assetProps?.mimeType ?? null,
+        name: assetProps?.name ?? 'image',
+        isAnimated: assetProps?.isAnimated ?? false,
+        assetW: assetProps?.w ?? img.props.w,
+        assetH: assetProps?.h ?? img.props.h,
+        crop: img.props.crop,
+        flipX: img.props.flipX,
+        flipY: img.props.flipY,
+        altText: img.props.altText,
+      },
+      created_by: 'user',
+      status: 'accepted',
+    }
+  }
 
   return {
     project_id: projectId,
@@ -127,97 +176,152 @@ function styleColorProps(style: Record<string, unknown> | null): Record<string, 
   return props
 }
 
-function hydrateCanvas(
+async function hydrateCanvas(
   editor: Editor,
   nodes: CanvasNode[],
   edges: CanvasEdge[],
+  supabase: ReturnType<typeof createClient>,
+  storagePaths: Map<string, string>,
 ) {
   if (nodes.length === 0 && edges.length === 0) return
 
+  const imageSrcs = new Map<string, string>()
+  await Promise.all(
+    nodes
+      .filter(node => node.type === 'image')
+      .map(async node => {
+        const path = node.media_paths?.[0]
+        if (!path) return
+        const src = await getSignedUrl(supabase, path, SIGNED_URL_TTL_SECONDS)
+        if (src) imageSrcs.set(node.node_id, src)
+      }),
+  )
+
   editor.run(() => {
-    // Create node shapes
-    const nodeShapes = nodes
-      .map((node) => {
-        const id = node.node_id as TLShapeId
-        const richText = toRichText(node.body ?? '')
-        const colorProps = styleColorProps(node.style)
-
-        switch (node.type) {
-          case 'box':
-          case 'circle':
-          case 'diamond': {
-            const geoMap: Record<string, TLGeoShapeGeoStyle> = {
-              box: 'rectangle',
-              circle: 'ellipse',
-              diamond: 'diamond',
-            }
-            return {
-              id,
-              type: 'geo' as const,
-              x: node.position_x,
-              y: node.position_y,
-              props: {
-                geo: geoMap[node.type] ?? ('rectangle' as TLGeoShapeGeoStyle),
-                w: node.width ?? 200,
-                h: node.height ?? 120,
-                richText: richText as TLRichText,
-                ...colorProps,
-              },
-              meta: {
-                ki_title: node.title,
-                ki_url: node.url,
-                ki_url_title: node.url_title,
-              },
-            }
-          }
-          case 'text':
-            return {
-              id,
-              type: 'text' as const,
-              x: node.position_x,
-              y: node.position_y,
-              props: { richText: richText as TLRichText, ...colorProps },
-              meta: {
-                ki_title: node.title,
-                ki_url: node.url,
-                ki_url_title: node.url_title,
-              },
-            }
-          case 'sticky':
-            return {
-              id,
-              type: 'note' as const,
-              x: node.position_x,
-              y: node.position_y,
-              props: { richText: richText as TLRichText, ...colorProps },
-              meta: {
-                ki_title: node.title,
-                ki_url: node.url,
-                ki_url_title: node.url_title,
-              },
-            }
-          default:
-            // Unknown type — fall back to box
-            return {
-              id,
-              type: 'geo' as const,
-              x: node.position_x,
-              y: node.position_y,
-              props: { geo: 'rectangle' as TLGeoShapeGeoStyle, w: node.width ?? 200, h: node.height ?? 120, richText: richText as TLRichText, ...colorProps },
-              meta: {},
-            }
-        }
+    const assets: Parameters<Editor['createAssets']>[0] = []
+    for (const node of nodes) {
+      if (node.type !== 'image') continue
+      const src = imageSrcs.get(node.node_id)
+      const path = node.media_paths?.[0]
+      if (!src || !path) continue
+      const style = node.style ?? {}
+      const assetId = (
+        typeof style.assetId === 'string' ? style.assetId : `asset:${node.node_id}`
+      ) as TLAssetId
+      storagePaths.set(assetId, path)
+      assets.push({
+        id: assetId,
+        typeName: 'asset',
+        type: 'image',
+        props: {
+          w: typeof style.assetW === 'number' ? style.assetW : node.width ?? 400,
+          h: typeof style.assetH === 'number' ? style.assetH : node.height ?? 300,
+          name: typeof style.name === 'string' ? style.name : 'image',
+          isAnimated: Boolean(style.isAnimated),
+          mimeType: typeof style.mimeType === 'string' ? style.mimeType : 'image/png',
+          src,
+        },
+        meta: { storagePath: path },
       })
+    }
+    if (assets.length > 0) editor.createAssets(assets)
 
-    editor.createShapes(nodeShapes)
+    for (const node of nodes) {
+      const id = node.node_id as TLShapeId
+      const richText = toRichText(node.body ?? '')
+      const colorProps = styleColorProps(node.style)
 
-    // Create arrow shapes + bindings
+      if (node.type === 'image') {
+        const src = imageSrcs.get(node.node_id)
+        if (!src) continue
+        const style = node.style ?? {}
+        const assetId = (
+          typeof style.assetId === 'string' ? style.assetId : `asset:${node.node_id}`
+        ) as TLAssetId
+        editor.createShape({
+          id,
+          type: 'image',
+          x: node.position_x,
+          y: node.position_y,
+          props: {
+            w: node.width ?? 400,
+            h: node.height ?? 300,
+            playing: true,
+            url: '',
+            assetId,
+            crop: (style.crop as TLImageShape['props']['crop']) ?? null,
+            flipX: Boolean(style.flipX),
+            flipY: Boolean(style.flipY),
+            altText: typeof style.altText === 'string' ? style.altText : '',
+          },
+        })
+        continue
+      }
+
+      if (node.type === 'text') {
+        editor.createShape({
+          id,
+          type: 'text',
+          x: node.position_x,
+          y: node.position_y,
+          props: { richText: richText as TLRichText, ...colorProps },
+          meta: {
+            ki_title: node.title,
+            ki_url: node.url,
+            ki_url_title: node.url_title,
+          },
+        })
+        continue
+      }
+
+      if (node.type === 'sticky') {
+        editor.createShape({
+          id,
+          type: 'note',
+          x: node.position_x,
+          y: node.position_y,
+          props: { richText: richText as TLRichText, ...colorProps },
+          meta: {
+            ki_title: node.title,
+            ki_url: node.url,
+            ki_url_title: node.url_title,
+          },
+        })
+        continue
+      }
+
+      const geoMap: Record<string, TLGeoShapeGeoStyle> = {
+        box: 'rectangle',
+        circle: 'ellipse',
+        diamond: 'diamond',
+      }
+      editor.createShape({
+        id,
+        type: 'geo',
+        x: node.position_x,
+        y: node.position_y,
+        props: {
+          geo: geoMap[node.type] ?? ('rectangle' as TLGeoShapeGeoStyle),
+          w: node.width ?? 200,
+          h: node.height ?? 120,
+          richText: richText as TLRichText,
+          ...colorProps,
+        },
+        meta: node.type === 'box' || node.type === 'circle' || node.type === 'diamond'
+          ? {
+              ki_title: node.title,
+              ki_url: node.url,
+              ki_url_title: node.url_title,
+            }
+          : {},
+      })
+    }
+
     for (const edge of edges) {
       const arrowId = edge.edge_id as TLShapeId
       const sourceId = edge.source_id as TLShapeId
       const targetId = edge.target_id as TLShapeId
 
-      // Only create the arrow if both endpoint shapes exist
       if (!editor.getShape(sourceId) || !editor.getShape(targetId)) continue
 
       editor.createShape({
@@ -273,11 +377,12 @@ export function CanvasClient({
   initialNodes,
   initialEdges,
 }: Props) {
-  const supabase = createClient()
+  const [supabase] = useState(() => createClient())
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const savedNodeIds = useRef<Set<string>>(new Set(initialNodes.map((n) => n.node_id)))
   const savedEdgeIds = useRef<Set<string>>(new Set(initialEdges.map((e) => e.edge_id)))
   const isHydrating = useRef(false)
+  const storagePathsRef = useRef<Map<string, string>>(new Map())
   const [editor, setEditor] = useState<Editor | null>(null)
   const { resolvedTheme } = useTheme()
 
@@ -287,6 +392,49 @@ export function CanvasClient({
     if (!editor || !resolvedTheme) return
     editor.user.updateUserPreferences({ colorScheme: resolvedTheme === 'dark' ? 'dark' : 'light' })
   }, [editor, resolvedTheme])
+
+  const assets = useMemo<TLAssetStore>(() => ({
+    async upload(asset, file) {
+      const client = createClient()
+      const mime = (file.type || 'image/png').split(';')[0].trim() || 'image/png'
+      const body = file instanceof Blob ? file : new Blob([file], { type: mime })
+
+      const uploaded = await uploadMedia(client, userId, body, mime)
+      if (uploaded) {
+        const src = await getSignedUrl(client, uploaded.path, SIGNED_URL_TTL_SECONDS)
+        if (src) {
+          storagePathsRef.current.set(asset.id, uploaded.path)
+          return { src, meta: { storagePath: uploaded.path } }
+        }
+        console.error('canvas image: signed URL failed for', uploaded.path)
+      }
+
+      // Storage isn't available yet (missing bucket/RLS). Keep the image on
+      // the canvas for this session via a data URL — tldraw rejects blob: srcs.
+      const src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(reader.error ?? new Error('Failed to read image'))
+        reader.readAsDataURL(body)
+      })
+      return { src }
+    },
+    async resolve(asset) {
+      const path = typeof asset.meta?.storagePath === 'string'
+        ? asset.meta.storagePath
+        : storagePathsRef.current.get(asset.id)
+      if (path) return getSignedUrl(supabase, path, SIGNED_URL_TTL_SECONDS)
+      return asset.props.src
+    },
+    async remove(assetIds) {
+      const paths = assetIds.flatMap(id => {
+        const path = storagePathsRef.current.get(id)
+        storagePathsRef.current.delete(id)
+        return path ? [path] : []
+      })
+      await Promise.all(paths.map(path => deleteMedia(supabase, path)))
+    },
+  }), [supabase, userId])
 
   const syncToDb = useCallback(
     (editor: Editor) => {
@@ -338,27 +486,31 @@ export function CanvasClient({
     (editor: Editor) => {
       setEditor(editor)
 
-      // Hydrate canvas from DB data
       isHydrating.current = true
-      hydrateCanvas(editor, initialNodes, initialEdges)
-      isHydrating.current = false
+      void hydrateCanvas(editor, initialNodes, initialEdges, supabase, storagePathsRef.current)
+        .catch(err => {
+          console.error('canvas hydrate error:', err)
+        })
+        .finally(() => {
+          isHydrating.current = false
+        })
 
-      // Listen for changes and sync to DB with debounce
       editor.store.listen(
         () => {
           if (isHydrating.current) return
           if (debounceRef.current) clearTimeout(debounceRef.current)
           debounceRef.current = setTimeout(() => syncToDb(editor), 500)
         },
-        { source: 'user', scope: 'document' },
+        { scope: 'document' },
       )
     },
-    [initialNodes, initialEdges, syncToDb],
+    [initialNodes, initialEdges, syncToDb, supabase],
   )
 
   return (
     <div className="ki-canvas relative h-full w-full overflow-hidden">
       <Tldraw
+        assets={assets}
         onMount={handleMount}
         components={{ PageMenu: null }}
         shapeUtils={SHAPE_UTILS}

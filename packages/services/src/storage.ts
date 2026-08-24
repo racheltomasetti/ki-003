@@ -7,20 +7,40 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 const MEDIA_BUCKET = 'media'
 
+function extensionForContentType(contentType: string): string {
+  const mime = contentType.split(';')[0].trim().toLowerCase()
+  const mapped: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/heic': 'heic',
+    'image/heif': 'heif',
+  }
+  if (mapped[mime]) return mapped[mime]
+  const subtype = mime.split('/')[1] ?? 'bin'
+  return subtype.replace(/[^a-z0-9]/g, '') || 'bin'
+}
+
 export async function uploadMedia(
   client: SupabaseClient,
   userId: string,
   file: File | Blob,
   contentType: string
 ): Promise<{ path: string } | null> {
-  const ext = contentType.split('/')[1] ?? 'bin'
-  const path = `${userId}/${Date.now()}.${ext}`
+  const mime = contentType.split(';')[0].trim() || 'application/octet-stream'
+  const ext = extensionForContentType(mime)
+  const path = `${userId}/${crypto.randomUUID()}.${ext}`
 
   const { error } = await client.storage
     .from(MEDIA_BUCKET)
-    .upload(path, file, { contentType, upsert: false })
+    .upload(path, file, { contentType: mime, upsert: false })
 
-  if (error) return null
+  if (error) {
+    console.error('uploadMedia failed:', error.message)
+    return null
+  }
   return { path }
 }
 

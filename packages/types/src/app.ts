@@ -300,7 +300,7 @@ export type TodoUpdate = Partial<
 
 // ─── Canvas ───────────────────────────────────────────────────────────────────
 
-export type CanvasNodeType = 'box' | 'circle' | 'diamond' | 'text' | 'sticky'
+export type CanvasNodeType = 'box' | 'circle' | 'diamond' | 'text' | 'sticky' | 'image'
 
 export type CanvasCreatedBy = 'user' | 'agent'
 
