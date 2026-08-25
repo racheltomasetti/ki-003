@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { updatePursuit, archivePursuit, deletePursuit } from '@ki/services'
+import { useSyncPursuit } from '@/hooks/usePursuitsLive'
 import type { Pursuit, PursuitMode } from '@ki/types'
 
 type Tab = 'details' | 'blueprint' | 'appearance' | 'management'
@@ -34,6 +35,7 @@ const MODE_OPTIONS: { value: PursuitMode; label: string }[] = [
 
 function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
   const supabase = createClient()
+  const sync = useSyncPursuit()
 
   type DraftKey = 'name' | 'description' | 'link_url' | 'link_title'
   type Draft = Record<DraftKey, string> & { pursuit_mode: PursuitMode | '' }
@@ -59,6 +61,14 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
     setSaveError(null)
     try {
       await updatePursuit(supabase, pursuit.id, {
+        name: draft.name.trim(),
+        description: draft.description.trim() || null,
+        link_url: draft.link_url.trim() || null,
+        link_title: draft.link_title.trim() || null,
+        pursuit_mode: draft.pursuit_mode || null,
+      })
+
+      sync.patch(pursuit.user_id, pursuit.id, {
         name: draft.name.trim(),
         description: draft.description.trim() || null,
         link_url: draft.link_url.trim() || null,
@@ -176,6 +186,7 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
 
 function BlueprintTab({ pursuit }: { pursuit: Pursuit }) {
   const supabase = createClient()
+  const sync = useSyncPursuit()
 
   type DraftKey = 'core_question' | 'what' | 'why' | 'success_looks_like' | 'open_question'
   type Draft = Record<DraftKey, string>
@@ -204,6 +215,14 @@ function BlueprintTab({ pursuit }: { pursuit: Pursuit }) {
       const coreQuestionChanged = newCoreQuestion !== initialRef.current.core_question
 
       await updatePursuit(supabase, pursuit.id, {
+        core_question: newCoreQuestion || null,
+        what: draft.what.trim() || null,
+        why: draft.why.trim() || null,
+        success_looks_like: draft.success_looks_like.trim() || null,
+        open_question: draft.open_question.trim() || null,
+      })
+
+      sync.patch(pursuit.user_id, pursuit.id, {
         core_question: newCoreQuestion || null,
         what: draft.what.trim() || null,
         why: draft.why.trim() || null,
@@ -295,20 +314,23 @@ function BlueprintTab({ pursuit }: { pursuit: Pursuit }) {
 
 function AppearanceTab({ pursuit }: { pursuit: Pursuit }) {
   const supabase = createClient()
+  const sync = useSyncPursuit()
   const [color, setColor] = useState(pursuit.color ?? '#9e2a2b')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
   const handleColorChange = async (value: string) => {
     if (value === color || saving) return
+    const previous = color
     setColor(value)
     setSaving(true)
     try {
       await updatePursuit(supabase, pursuit.id, { color: value })
+      sync.patch(pursuit.user_id, pursuit.id, { color: value })
       setSaved(true)
       setTimeout(() => setSaved(false), 1500)
     } catch {
-      setColor(color)
+      setColor(previous)
     } finally {
       setSaving(false)
     }
@@ -376,6 +398,7 @@ function AppearanceTab({ pursuit }: { pursuit: Pursuit }) {
 function ManagementTab({ pursuit }: { pursuit: Pursuit }) {
   const supabase = createClient()
   const router = useRouter()
+  const sync = useSyncPursuit()
 
   const [archiveConfirm, setArchiveConfirm] = useState(false)
   const [archiving, setArchiving] = useState(false)
@@ -390,6 +413,7 @@ function ManagementTab({ pursuit }: { pursuit: Pursuit }) {
     setArchiving(true)
     try {
       await archivePursuit(supabase, pursuit.id)
+      sync.remove(pursuit.user_id, pursuit.id)
       router.push('/home')
     } catch {
       setArchiving(false)
@@ -403,6 +427,7 @@ function ManagementTab({ pursuit }: { pursuit: Pursuit }) {
     setDeleteError(null)
     try {
       await deletePursuit(supabase, pursuit.id)
+      sync.remove(pursuit.user_id, pursuit.id)
       router.push('/home')
     } catch {
       setDeleteError('Something went wrong. Try again.')

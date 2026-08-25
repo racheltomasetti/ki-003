@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { createPursuit } from '@ki/services'
+import { useSyncPursuit } from '@/hooks/usePursuitsLive'
 import type { PursuitMode } from '@ki/types'
 
 // ─── Step definitions ─────────────────────────────────────────────────────────
@@ -61,6 +62,7 @@ type Answers = {
 
 export default function NewPursuitPage() {
   const router = useRouter()
+  const sync = useSyncPursuit()
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<Answers>({
     name: '',
@@ -128,6 +130,7 @@ export default function NewPursuitPage() {
         status: 'active',
       })
 
+      sync.created(user.id, pursuit)
       router.push(`/pursuits/${pursuit.id}`)
     } catch (err) {
       const message =

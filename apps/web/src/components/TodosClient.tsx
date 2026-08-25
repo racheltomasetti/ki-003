@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { createTodo, updateTodo } from '@ki/services'
+import { useActivePursuits } from '@/hooks/usePursuitsLive'
 import type {
   Pursuit,
   Todo,
@@ -82,8 +83,9 @@ function todoErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 }
 
-export function TodosClient({ userId, initialTodos, pursuits }: TodosClientProps) {
+export function TodosClient({ userId, initialTodos, pursuits: initialPursuits }: TodosClientProps) {
   const supabase = createClient()
+  const pursuits = useActivePursuits(userId, initialPursuits)
   const [todos, setTodos] = useState(initialTodos)
   const [showCreate, setShowCreate] = useState(false)
   const [selectedTodo, setSelectedTodo] = useState<Todo | null>(null)

@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         pursuits={pursuitList}
         profile={profile as Profile | null}
         userEmail={user?.email ?? null}
+        userId={user?.id ?? null}
       />
       <main className="flex-1 overflow-hidden bg-cream dark:bg-[#0f0e0e] flex flex-col">
         {children}

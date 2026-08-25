@@ -5,14 +5,15 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { LuLibrary, LuLink } from 'react-icons/lu'
 import { HiMiniHome } from 'react-icons/hi2'
-import { IoCompassOutline } from 'react-icons/io5'
+import { IoCompassOutline, IoMoon } from 'react-icons/io5'
 import { MdChecklist, MdLightMode, MdOutlineInsights } from 'react-icons/md'
-import { IoMoon } from "react-icons/io5";
 import { getCurrentCycleInfo, reorderPursuits } from '@ki/services'
 import { createClient } from '@/lib/supabase/client'
+import { useActivePursuits, usePursuitsRealtime } from '@/hooks/usePursuitsLive'
+import { activePursuitsQueryKey } from '@/lib/pursuits-query'
 import type { Pursuit, Profile } from '@ki/types'
 
 // ─── Cycle day badge ────────────────────────────────────────────────────────
@@ -45,6 +46,7 @@ interface SidebarProps {
   pursuits: Pursuit[]
   profile: Profile | null
   userEmail: string | null
+  userId: string | null
 }
 
 const NAV: { href: string; label: string; Icon: ComponentType<{ className?: string }> }[] = [
@@ -74,23 +76,23 @@ function PursuitsCard({
   userId: string | null
 }) {
   const supabase = createClient()
-  const [items, setItems] = useState(pursuits)
+  const queryClient = useQueryClient()
+  const [dragItems, setDragItems] = useState<Pursuit[] | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const dragId = useRef<string | null>(null)
   const didDrag = useRef(false)
   const persisted = useRef(false)
-  const itemsRef = useRef(pursuits)
+  const items = dragItems ?? pursuits
+  const itemsRef = useRef(items)
   itemsRef.current = items
-
-  useEffect(() => {
-    setItems(pursuits)
-  }, [pursuits])
+  const beforeDragRef = useRef(pursuits)
 
   const persistOrder = (next: Pursuit[]) => {
     if (!userId) return
+    queryClient.setQueryData(activePursuitsQueryKey(userId), next)
     void reorderPursuits(supabase, userId, next.map(p => p.id)).catch(err => {
       console.error('reorder pursuits error:', err)
-      setItems(pursuits)
+      queryClient.setQueryData(activePursuitsQueryKey(userId), beforeDragRef.current)
     })
   }
 
@@ -98,6 +100,8 @@ function PursuitsCard({
     dragId.current = id
     didDrag.current = false
     persisted.current = false
+    beforeDragRef.current = itemsRef.current
+    setDragItems(itemsRef.current)
     setDraggingId(id)
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', id)
@@ -109,11 +113,12 @@ function PursuitsCard({
     const fromId = dragId.current
     if (!fromId || fromId === id) return
     didDrag.current = true
-    setItems(prev => {
-      const from = prev.findIndex(p => p.id === fromId)
-      const to = prev.findIndex(p => p.id === id)
-      if (from < 0 || to < 0 || from === to) return prev
-      return arrayMove(prev, from, to)
+    setDragItems(prev => {
+      const list = prev ?? itemsRef.current
+      const from = list.findIndex(p => p.id === fromId)
+      const to = list.findIndex(p => p.id === id)
+      if (from < 0 || to < 0 || from === to) return list
+      return arrayMove(list, from, to)
     })
   }
 
@@ -124,6 +129,7 @@ function PursuitsCard({
     }
     dragId.current = null
     setDraggingId(null)
+    setDragItems(null)
   }
 
   const onDrop = (e: DragEvent<HTMLElement>) => {
@@ -149,14 +155,7 @@ function PursuitsCard({
       ].join(' ')}
     >
       <div className="flex-1 min-h-0 flex flex-col rounded-[0.75rem] border border-charcoal/10 dark:border-white/[0.08] bg-charcoal/[0.03] dark:bg-white/[0.035] overflow-hidden">
-        <div className="shrink-0 px-2.5 pt-2.5 pb-1.5">
-          {!collapsed
-            ? <span className="block text-[0.5625rem] font-semibold text-charcoal/30 dark:text-[#5c5a57] uppercase tracking-[0.1em]">in pursuit of</span>
-            : <span className="block mx-auto w-4 border-t border-charcoal/15 dark:border-white/[0.08]" />
-          }
-        </div>
-
-        <div className={collapsed ? 'flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-1 py-1' : 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 px-2 pt-1.5 pb-2'}>
+        <div className={collapsed ? 'flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-1 py-1' : 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 px-2 pt-2 pb-2'}>
           {items.map((pursuit) => {
             const active = pathname.startsWith(`/pursuits/${pursuit.id}`)
             const color = pursuit.color ?? '#9e2a2b'
@@ -205,7 +204,7 @@ function PursuitsCard({
                   'transition-[transform,box-shadow,border-color] duration-150 ease-out',
                   isDragging ? 'opacity-40' : 'hover:-translate-y-px',
                   active
-                    ? 'border bg-cream dark:bg-[#1d1b1a] shadow-[0_1px_5px_rgba(0,0,0,0.1)] dark:shadow-[0_1px_6px_rgba(0,0,0,0.5)]'
+                    ? 'border-[1.5px] bg-cream dark:bg-[#1d1b1a] shadow-[0_1px_5px_rgba(0,0,0,0.1)] dark:shadow-[0_1px_6px_rgba(0,0,0,0.5)]'
                     : 'border bg-cream dark:bg-[#1a1918] border-charcoal/14 dark:border-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.06)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)] hover:border-charcoal/24 dark:hover:border-white/[0.2] hover:shadow-[0_3px_8px_rgba(0,0,0,0.09)] dark:hover:shadow-[0_3px_10px_rgba(0,0,0,0.42)]',
                 ].join(' ')}
                 style={active ? { borderColor: `color-mix(in srgb, ${color} 85%, transparent)` } : undefined}
@@ -254,12 +253,15 @@ function PursuitsCard({
 }
 
 export function Sidebar({
-  pursuits,
+  pursuits: initialPursuits,
   profile,
   userEmail,
+  userId,
 }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
+  const pursuits = useActivePursuits(userId, initialPursuits)
+  usePursuitsRealtime(userId)
   const { resolvedTheme, setTheme } = useTheme()
   const [collapsed, setCollapsed] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -363,7 +365,7 @@ export function Sidebar({
           pursuits={pursuits}
           collapsed={collapsed}
           pathname={pathname}
-          userId={profile?.id ?? null}
+          userId={userId}
         />
 
       </div>

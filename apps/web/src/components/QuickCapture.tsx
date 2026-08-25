@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { createCapture, addCaptureToPursuit, addTagToCapture, getTags, createTag } from '@ki/services'
+import { useActivePursuits } from '@/hooks/usePursuitsLive'
 import type { Pursuit, Tag } from '@ki/types'
 
 type VoiceState = 'idle' | 'recording' | 'processing'
@@ -298,8 +299,9 @@ interface Props {
   userId: string
 }
 
-export function QuickCapture({ pursuits, userId }: Props) {
+export function QuickCapture({ pursuits: initialPursuits, userId }: Props) {
   const supabase = createClient()
+  const pursuits = useActivePursuits(userId, initialPursuits)
 
   const [inputMode, setInputMode] = useState<'voice' | 'text'>('voice')
   const [voiceState, setVoiceState] = useState<VoiceState>('idle')

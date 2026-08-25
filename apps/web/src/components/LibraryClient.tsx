@@ -19,6 +19,7 @@ import { MdKeyboardVoice, MdOutlineSearch } from 'react-icons/md'
 import { FaPencil } from 'react-icons/fa6'
 import { IoAttach } from 'react-icons/io5'
 import { PursuitConnections } from '@/components/PursuitConnections'
+import { useActivePursuits } from '@/hooks/usePursuitsLive'
 import type { Pursuit, Tag, CaptureWithEnrichment } from '@ki/types'
 
 // ─── Local type ───────────────────────────────────────────────────────────────
@@ -642,7 +643,7 @@ function CaptureDetailPanel({
 
 export function LibraryClient({
   userId,
-  pursuits,
+  pursuits: initialPursuits,
   initialTags,
   initialSelectedId,
 }: {
@@ -653,6 +654,7 @@ export function LibraryClient({
 }) {
   const supabase = createClient()
   const queryClient = useQueryClient()
+  const pursuits = useActivePursuits(userId, initialPursuits)
 
   const [inputValue, setInputValue] = useState('')
   const [search, setSearch] = useState('')

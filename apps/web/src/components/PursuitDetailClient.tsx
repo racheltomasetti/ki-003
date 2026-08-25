@@ -9,6 +9,7 @@ import { LuArrowLeft, LuChevronsLeft, LuChevronsRight, LuLibrary } from 'react-i
 import { createClient } from '@/lib/supabase/client'
 import { addPursuitMessage, clearPursuitConversation, saveArtifactCapture } from '@ki/services'
 import { CanvasClient } from '@/components/CanvasClient'
+import { useLivePursuit } from '@/hooks/usePursuitsLive'
 import type { Pursuit, CaptureWithEnrichment, PursuitConversation, CanvasNode, CanvasEdge } from '@ki/types'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -774,8 +775,9 @@ const MODE_LABELS: Record<string, string> = {
   figuring_out: 'figuring out',
 }
 
-export function PursuitDetailClient({ pursuit, captures, messages: initialMessages, userId, initialNodes, initialEdges }: Props) {
+export function PursuitDetailClient({ pursuit: initialPursuit, captures, messages: initialMessages, userId, initialNodes, initialEdges }: Props) {
   const supabase = createClient()
+  const pursuit = useLivePursuit(initialPursuit)
 
   const [messages, setMessages] = useState<PursuitConversation[]>(initialMessages)
   const [messageCitations, setMessageCitations] = useState<Map<string, Citation[]>>(new Map())
