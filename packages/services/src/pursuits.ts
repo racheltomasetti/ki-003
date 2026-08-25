@@ -23,6 +23,7 @@ export async function getActivePursuits(client: SupabaseClient, userId: string) 
     .select('*')
     .eq('user_id', userId)
     .eq('status', 'active')
+    .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true })
 }
 
@@ -49,8 +50,18 @@ export async function createPursuit(
     why?: string
     success_looks_like?: string
     open_question?: string
+    link_url?: string
+    link_title?: string
   }
 ): Promise<Pursuit> {
+  const { data: last } = await client
+    .from('pursuits')
+    .select('sort_order')
+    .eq('user_id', userId)
+    .order('sort_order', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
   const { data: pursuit, error } = await client
     .from('pursuits')
     .insert({
@@ -65,6 +76,9 @@ export async function createPursuit(
       why: data.why ?? null,
       success_looks_like: data.success_looks_like ?? null,
       open_question: data.open_question ?? null,
+      link_url: data.link_url ?? null,
+      link_title: data.link_title ?? null,
+      sort_order: (last?.sort_order ?? -1) + 1,
     })
     .select()
     .single()
@@ -85,6 +99,8 @@ export async function updatePursuit(
     why: string | null
     success_looks_like: string | null
     open_question: string | null
+    link_url: string | null
+    link_title: string | null
   }>
 ) {
   return client
@@ -107,6 +123,22 @@ export async function deletePursuit(client: SupabaseClient, pursuitId: string) {
     .from('pursuits')
     .delete()
     .eq('id', pursuitId)
+}
+
+export async function reorderPursuits(
+  client: SupabaseClient,
+  userId: string,
+  orderedIds: string[],
+) {
+  await Promise.all(
+    orderedIds.map((id, index) =>
+      client
+        .from('pursuits')
+        .update({ sort_order: index })
+        .eq('id', id)
+        .eq('user_id', userId),
+    ),
+  )
 }
 
 export async function addCaptureToPursuit(

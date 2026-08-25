@@ -920,7 +920,6 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
     }
   }
 
-  const color = pursuit.color ?? '#9e9b96'
   const mode = pursuit.pursuit_mode
   const modeColor = mode ? MODE_COLORS[mode] : null
   const modeLabel = mode ? MODE_LABELS[mode] : null
@@ -931,8 +930,6 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
       {/* Header */}
       <div className="flex items-center justify-between h-14 box-border px-5 border-b border-charcoal/8 dark:border-white/7 shrink-0 bg-cream dark:bg-[#161514]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-          <span className="font-serif text-[15px] font-medium text-charcoal dark:text-[#f0ede8] truncate">{pursuit.name}</span>
           {modeLabel && modeColor && (
             <span
               className="text-[9px] font-medium px-2 py-[2px] rounded-full uppercase tracking-[0.06em] shrink-0"
@@ -941,6 +938,7 @@ export function PursuitDetailClient({ pursuit, captures, messages: initialMessag
               {modeLabel}
             </span>
           )}
+          <span className="font-serif text-[15px] font-medium text-charcoal dark:text-[#f0ede8] truncate">{pursuit.name}</span>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <Link

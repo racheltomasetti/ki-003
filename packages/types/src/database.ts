@@ -754,9 +754,12 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          link_title: string | null
+          link_url: string | null
           name: string
           open_question: string | null
           pursuit_mode: string | null
+          sort_order: number
           status: string
           success_looks_like: string | null
           updated_at: string
@@ -771,9 +774,12 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          link_title?: string | null
+          link_url?: string | null
           name: string
           open_question?: string | null
           pursuit_mode?: string | null
+          sort_order?: number
           status?: string
           success_looks_like?: string | null
           updated_at?: string
@@ -788,9 +794,12 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          link_title?: string | null
+          link_url?: string | null
           name?: string
           open_question?: string | null
           pursuit_mode?: string | null
+          sort_order?: number
           status?: string
           success_looks_like?: string | null
           updated_at?: string

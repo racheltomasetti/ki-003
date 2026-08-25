@@ -211,6 +211,9 @@ export interface Pursuit {
   why: string | null                  // blueprint prompt — why it matters
   success_looks_like: string | null   // blueprint prompt
   open_question: string | null        // blueprint prompt
+  link_url: string | null             // optional attached link (repo, doc, site)
+  link_title: string | null
+  sort_order: number
   created_at: string
   updated_at: string
 }

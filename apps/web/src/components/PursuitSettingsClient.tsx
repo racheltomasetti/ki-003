@@ -35,12 +35,14 @@ const MODE_OPTIONS: { value: PursuitMode; label: string }[] = [
 function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
   const supabase = createClient()
 
-  type DraftKey = 'name' | 'description'
+  type DraftKey = 'name' | 'description' | 'link_url' | 'link_title'
   type Draft = Record<DraftKey, string> & { pursuit_mode: PursuitMode | '' }
 
   const initialRef = useRef<Draft>({
     name: pursuit.name,
     description: pursuit.description ?? '',
+    link_url: pursuit.link_url ?? '',
+    link_title: pursuit.link_title ?? '',
     pursuit_mode: pursuit.pursuit_mode ?? '',
   })
 
@@ -59,10 +61,18 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
       await updatePursuit(supabase, pursuit.id, {
         name: draft.name.trim(),
         description: draft.description.trim() || null,
+        link_url: draft.link_url.trim() || null,
+        link_title: draft.link_title.trim() || null,
         pursuit_mode: draft.pursuit_mode || null,
       })
 
-      initialRef.current = { ...draft, name: draft.name.trim(), description: draft.description.trim() }
+      initialRef.current = {
+        ...draft,
+        name: draft.name.trim(),
+        description: draft.description.trim(),
+        link_url: draft.link_url.trim(),
+        link_title: draft.link_title.trim(),
+      }
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     } catch {
@@ -72,9 +82,11 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
     }
   }
 
-  const FIELDS: { key: DraftKey; label: string; type: 'input' | 'textarea' }[] = [
+  const FIELDS: { key: DraftKey; label: string; type: 'input' | 'textarea'; placeholder?: string }[] = [
     { key: 'name',         label: 'Name',          type: 'input' },
     { key: 'description',  label: 'Description',   type: 'textarea' },
+    { key: 'link_url',     label: 'Link',          type: 'input', placeholder: 'https://…' },
+    { key: 'link_title',   label: 'Link label',    type: 'input', placeholder: 'e.g. GitHub repo' },
   ]
 
   const inputClass = 'w-full bg-charcoal/[0.03] dark:bg-[#161514] border border-charcoal/10 dark:border-white/[0.08] rounded-[10px] px-4 py-[9px] font-serif text-[14px] text-charcoal dark:text-[#f0ede8] placeholder:text-charcoal/25 dark:placeholder:text-[#5c5a57] outline-none focus:border-charcoal/20 dark:focus:border-white/[0.15] transition-colors'
@@ -86,7 +98,7 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
       </div>
 
       <div className="space-y-5 mb-7">
-        {FIELDS.map(({ key, label, type }) => (
+        {FIELDS.map(({ key, label, type, placeholder }) => (
           <div key={key}>
             <label className="block text-[11px] font-medium text-charcoal/50 dark:text-[#5c5a57] uppercase tracking-[0.07em] mb-[6px]">
               {label}
@@ -96,6 +108,7 @@ function DetailsTab({ pursuit }: { pursuit: Pursuit }) {
                 type="text"
                 value={draft[key]}
                 onChange={e => setDraft(prev => ({ ...prev, [key]: e.target.value }))}
+                placeholder={placeholder}
                 className={inputClass}
               />
             ) : (
