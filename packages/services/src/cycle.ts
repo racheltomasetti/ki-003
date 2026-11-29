@@ -23,6 +23,27 @@ function datesInRange(startDate: string, endDate: string): string[] {
   return dates
 }
 
+/**
+ * A logged period longer than this is a data error, not a period
+ * (profiles.average_period_length is itself capped at 14 — 017_cycle.sql).
+ *
+ * Guards every range write. In Nov 2026 a stale "active period" marker let
+ * Start/End Period back-fill the whole gap between two real periods, fusing
+ * them into one 55-day run — compute_cycle_day only sees the first day of a
+ * run, so every cycle start after it was silently erased.
+ */
+export const MAX_PERIOD_DAYS = 14
+
+function assertValidPeriodRange(startDate: string, endDate: string): void {
+  const span = daysBetween(startDate, endDate) + 1
+  if (span < 1) throw new Error('A period cannot end before it starts.')
+  if (span > MAX_PERIOD_DAYS) {
+    throw new Error(
+      `A period can span at most ${MAX_PERIOD_DAYS} days, and that range is ${span}. Log each period separately.`,
+    )
+  }
+}
+
 // ─── Cycle preferences (profiles) ──────────────────────────────────────────
 
 export interface CycleProfile {
@@ -112,6 +133,7 @@ export async function logPeriodRange(
   startDate: string,
   endDate: string,
 ) {
+  assertValidPeriodRange(startDate, endDate)
   return client
     .from('period_logs')
     .upsert(
@@ -177,6 +199,8 @@ export async function updatePeriodInstance(
   oldRange: { startDate: string; endDate: string },
   newRange: { startDate: string; endDate: string },
 ) {
+  // Validate BEFORE deleting — a rejected new range must never cost the old one.
+  assertValidPeriodRange(newRange.startDate, newRange.endDate)
   await deletePeriodRange(client, userId, oldRange.startDate, oldRange.endDate)
   return logPeriodRange(client, userId, newRange.startDate, newRange.endDate)
 }
@@ -281,9 +305,19 @@ export async function startPeriod(
  * today is already logged.
  */
 export async function ensureTodayLoggedIfActive(client: SupabaseClient, userId: string) {
-  const { startedOn } = await getActivePeriodState(client, userId)
+  const { startedOn, dayCount } = await getActivePeriodState(client, userId)
   if (!startedOn) return
+  // A period can't have been "active" this long — the marker is stale (never
+  // ended). Self-heal by clearing it rather than keep logging days into it.
+  if (dayCount !== null && dayCount > MAX_PERIOD_DAYS) {
+    await clearActivePeriod(client, userId)
+    return
+  }
   return logPeriodDay(client, userId)
+}
+
+async function clearActivePeriod(client: SupabaseClient, userId: string) {
+  return client.from('profiles').update({ active_period_started_on: null }).eq('id', userId)
 }
 
 /**
@@ -299,9 +333,14 @@ export async function endPeriod(
 ) {
   const { startedOn } = await getActivePeriodState(client, userId)
   if (!startedOn) return
+  if (daysBetween(startedOn, endDate) + 1 > MAX_PERIOD_DAYS) {
+    // Stale marker. Back-filling from it would invent days between two real
+    // periods, so clear it without writing any and tell the user.
+    await clearActivePeriod(client, userId)
+    throw new Error(
+      `This period was marked active since ${startedOn}, which is more than ${MAX_PERIOD_DAYS} days, so it was cleared without logging any days. Use "Log a past period" in Settings to enter the real dates.`,
+    )
+  }
   await logPeriodRange(client, userId, startedOn, endDate)
-  return client
-    .from('profiles')
-    .update({ active_period_started_on: null })
-    .eq('id', userId)
+  return clearActivePeriod(client, userId)
 }

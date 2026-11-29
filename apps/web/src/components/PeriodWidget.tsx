@@ -23,6 +23,7 @@ export function PeriodWidget({ profile }: { profile: Profile }) {
   const [pendingAction, setPendingAction] = useState<'start' | 'end' | null>(null)
   const [pendingDate, setPendingDate] = useState(getLocalYYYYMMDD())
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const activeStateKey = ['active-period-state', profile.id]
   const cycleInfoKey = ['cycle-info', profile.id]
@@ -43,6 +44,8 @@ export function PeriodWidget({ profile }: { profile: Profile }) {
   useEffect(() => {
     if (!activeState?.startedOn) return
     ensureTodayLoggedIfActive(supabase, profile.id).then(() => {
+      // activeStateKey too: a stale marker is cleared by this call.
+      queryClient.invalidateQueries({ queryKey: activeStateKey })
       queryClient.invalidateQueries({ queryKey: cycleInfoKey })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -64,12 +67,16 @@ export function PeriodWidget({ profile }: { profile: Profile }) {
 
   const confirmAction = async () => {
     setBusy(true)
+    setError(null)
     try {
       if (pendingAction === 'start') await startPeriod(supabase, profile.id, pendingDate)
       if (pendingAction === 'end') await endPeriod(supabase, profile.id, pendingDate)
-      invalidate()
       setPendingAction(null)
+    } catch (e) {
+      // Range limits throw (see MAX_PERIOD_DAYS) — surface it instead of failing silently.
+      setError(e instanceof Error ? e.message : 'Something went wrong.')
     } finally {
+      invalidate() // also after a rejected End: a stale marker may have been cleared
       setBusy(false)
     }
   }
@@ -142,6 +149,8 @@ export function PeriodWidget({ profile }: { profile: Profile }) {
           </button>
         </div>
       )}
+
+      {error && <p className="mt-3 font-sans text-[11px] text-terra">{error}</p>}
     </div>
   )
 }

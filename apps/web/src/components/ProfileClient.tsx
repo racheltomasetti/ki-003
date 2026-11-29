@@ -669,6 +669,7 @@ function CycleTracking({ profile }: { profile: Profile }) {
   const [rangeStart, setRangeStart] = useState('')
   const [rangeEnd, setRangeEnd] = useState('')
   const [logging, setLogging] = useState(false)
+  const [rangeError, setRangeError] = useState<string | null>(null)
 
   const cycleInfoKey = ['cycle-info', profile.id]
   const logsKey = ['period-logs', profile.id]
@@ -697,7 +698,13 @@ function CycleTracking({ profile }: { profile: Profile }) {
     oldRange: PeriodInstance,
     newRange: { startDate: string; endDate: string },
   ) => {
-    await updatePeriodInstance(supabase, profile.id, oldRange, newRange)
+    setRangeError(null)
+    try {
+      await updatePeriodInstance(supabase, profile.id, oldRange, newRange)
+    } catch (e) {
+      // Rejected before anything is deleted (see updatePeriodInstance).
+      setRangeError(e instanceof Error ? e.message : 'Something went wrong.')
+    }
     invalidate()
   }
 
@@ -722,11 +729,14 @@ function CycleTracking({ profile }: { profile: Profile }) {
   const handleLogRange = async () => {
     if (!rangeStart || !rangeEnd) return
     setLogging(true)
+    setRangeError(null)
     try {
       await logPeriodRange(supabase, profile.id, rangeStart, rangeEnd)
       setRangeStart('')
       setRangeEnd('')
       invalidate()
+    } catch (e) {
+      setRangeError(e instanceof Error ? e.message : 'Something went wrong.')
     } finally {
       setLogging(false)
     }
@@ -795,6 +805,7 @@ function CycleTracking({ profile }: { profile: Profile }) {
             Log
           </button>
         </div>
+        {rangeError && <p className="mt-2 font-sans text-[11px] text-terra">{rangeError}</p>}
       </div>
 
       {instances.length > 0 && (
