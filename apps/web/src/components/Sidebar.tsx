@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { LuLibrary, LuLink } from 'react-icons/lu'
+import { LuLibrary, LuLink, LuWaves } from 'react-icons/lu'
 import { HiMiniHome } from 'react-icons/hi2'
 import { IoCompassOutline, IoMoon } from 'react-icons/io5'
 import { MdChecklist, MdLightMode, MdOutlineInsights } from 'react-icons/md'
@@ -52,6 +52,7 @@ interface SidebarProps {
 const NAV: { href: string; label: string; Icon: ComponentType<{ className?: string }> }[] = [
   { href: '/home', label: 'Home', Icon: HiMiniHome },
   { href: '/library', label: 'Corpus', Icon: LuLibrary },
+  { href: '/stream', label: 'Stream', Icon: LuWaves },
   { href: '/explore', label: 'Explore', Icon: IoCompassOutline },
   { href: '/patterns', label: 'Patterns', Icon: MdOutlineInsights },
   { href: '/todos', label: 'Todos', Icon: MdChecklist },
